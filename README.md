@@ -440,8 +440,18 @@ python train.py
 
 ```http
 GET /health              # Статус сервиса
+GET /metrics             # Prometheus-метрики
 POST /v1/predict         # Предсказание вероятности отказа
 ```
+
+##### Prometheus-метрики ML-сервиса
+
+| Метрика | Тип | Описание |
+|---------|-----|----------|
+| `ml_prediction_requests_total` | Counter | Общее число запросов предсказания |
+| `ml_prediction_errors_total{error_type}` | Counter | Число ошибок предсказания по типу |
+| `ml_prediction_duration_seconds` | Histogram | Время выполнения предсказания |
+
 
 ---
 
@@ -604,6 +614,102 @@ uvicorn app.main:app --reload --port 8000
 - temperatureTrendCelsiusPerHour: BigDecimal
 - loadTrendPercentPerHour: BigDecimal
 ```
+
+---
+
+## 📡 Мониторинг и алертинг
+
+### Prometheus
+
+Prometheus собирает метрики из Spring Boot Actuator (`/actuator/prometheus`) и
+ML-сервиса (`/health`). Правила алертинга находятся в
+[`ops/prometheus/prometheus-rules.yml`](ops/prometheus/prometheus-rules.yml).
+
+#### Загруженные правила
+
+| Алерт | Severity | Для | Порог |
+|-------|----------|-----|-------|
+| `ServiceDown` | critical | Любой сервис (`up == 0`) | 2 мин |
+| `HighErrorRate` | critical | Spring Boot 5xx | > 5% за 5 мин |
+| `HighLatencyP95` | warning | Spring Boot p95 latency | > 2.0s за 10 мин |
+| `JvmMemoryHigh` | warning | JVM heap | > 85% за 5 мин |
+| `JvmGcOverhead` | warning | GC pause time | > 10% за 10 мин |
+| `DatabaseConnectionPoolExhaustion` | warning | HikariCP connections | > 80% за 5 мин |
+| `MlServiceDown` | critical | ML-сервис (`up == 0`) | 2 мин |
+
+> **TODO:** `DiskSpaceLow`, `HighKafkaConsumerLag`, `MlPredictionErrorRate` —
+> требуют добавления соответствующих exporter'ов (node_exporter, Kafka exporter,
+> prometheus-fastapi-instrumentator).
+
+#### Проверка правил
+
+```bash
+# Локально (если установлен promtool)
+promtool check rules ops/prometheus/prometheus-rules.yml
+
+# В UI Prometheus → Rules → проверка статуса правил
+# Правила должны быть видны с статусом "active".
+```
+
+### Уведомления
+
+Alertmanager в текущем Docker Compose стеке **отсутствует**. Алерты видны
+в интерфейсе Prometheus (`/prometheus/-/rules`) и в Grafana (если подключён
+Prometheus datasource).
+
+#### Варианты настройки уведомлений
+
+| Окружение | Решение | Описание |
+|-----------|---------|----------|
+| **Dev / локальная разработка** | Grafana Unified Alerting | Включается через `GF_ALERTING_ENABLED=true` в переменных Grafana. Уведомления идут в Grafana-notifications (email, webhook). Простая настройка, подходит для dev. |
+| **Production** | Alertmanager | Выделенный сервис для маршрутизации алертов. Интеграция с Slack, PagerDuty, email, OpsGenie. Конфигурация в `alertmanager.yml`, подключение через `alerting:` секцию в `prometheus.yml`. |
+
+##### Dev: Grafana Unified Alerting
+
+```yaml
+# docker-compose.yml — добавить в сервис grafana:
+environment:
+  GF_ALERTING_ENABLED: "true"
+  GF_ALERTING_NOTIFICATIONS_RECEIVERS: "grafana-default-email"
+```
+
+##### Prod: Alertmanager (шаблон)
+
+```yaml
+# ops/alertmanager/alertmanager.yml (не добавлен в репозиторий)
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ['alertname', 'severity']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: 'slack-critical'
+  routes:
+    - match:
+        severity: critical
+      receiver: 'slack-critical'
+      repeat_interval: 1h
+    - match:
+        severity: warning
+      receiver: 'slack-warning'
+      repeat_interval: 4h
+
+receivers:
+  - name: 'slack-critical'
+    slack_configs:
+      - channel: '#alerts-critical'
+        send_resolved: true
+  - name: 'slack-warning'
+    slack_configs:
+      - channel: '#alerts-warning'
+        send_resolved: true
+```
+
+> **Runbook-плейсхолдеры:** В annotations алертов указаны ссылки вида
+> `https://wiki.internal/runbooks/<alert-name>`. Замените их на реальные
+> runbook'и по мере разработки.
 
 ---
 

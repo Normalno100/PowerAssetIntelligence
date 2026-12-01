@@ -12,6 +12,25 @@ from pydantic import ValidationError
 from app.model import FailureModel
 from app.schemas import RiskScoreResponse, TelemetryPayload
 
+# ─── Prometheus metrics ───────────────────────────────────────────────
+from prometheus_fastapi_instrumentator import Instrumentator
+from prometheus_client import Counter, Histogram
+
+_ml_prediction_errors = Counter(
+    "ml_prediction_errors_total",
+    "Total number of ML prediction errors",
+    ["error_type"],
+)
+_ml_prediction_duration = Histogram(
+    "ml_prediction_duration_seconds",
+    "Time spent running ML prediction",
+)
+_ml_prediction_requests = Counter(
+    "ml_prediction_requests_total",
+    "Total number of ML prediction requests",
+)
+
+
 # ─── Structured JSON logging ───────────────────────────────────────────
 class JsonFormatter(logging.Formatter):
     """Format log records as single-line JSON (no secrets in output)."""
@@ -49,6 +68,9 @@ app = FastAPI(
 
 model = FailureModel()
 _model_available = True  # flipped to False on load failure
+
+# ─── Prometheus metrics registration ──────────────────────────────────
+Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 # ─── API Key authentication ───────────────────────────────────────────
 ML_API_KEY = os.getenv("ML_API_KEY", "ml-dev-key-change-me")
@@ -198,9 +220,12 @@ async def predict(payload: TelemetryPayload) -> RiskScoreResponse:
             },
         )
 
+    _ml_prediction_requests.inc()
     try:
-        failure_probability = model.predict_failure_probability(features)
+        with _ml_prediction_duration.time():
+            failure_probability = model.predict_failure_probability(features)
     except Exception as exc:
+        _ml_prediction_errors.labels(error_type=type(exc).__name__).inc()
         _logger.error(
             "Model prediction failed",
             extra={"asset_id": payload.asset_id},

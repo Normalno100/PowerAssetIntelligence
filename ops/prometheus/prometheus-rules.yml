@@ -1,0 +1,274 @@
+groups:
+  - name: power-asset-infrastructure.rules
+    rules:
+
+      # ---------------------------------------------------------------------------
+      # SERVICE DOWN
+      # ---------------------------------------------------------------------------
+      # Алерт срабатывает, если Prometheus не может получить метрики от сервиса
+      # в течение указанного периода (up == 0).
+      #
+      # Метрика: up{job="<job_name>"} — 1 = healthy, 0 = down/unreachable
+      # Порог: 2 минуты — чтобы избежать фальшивых срабатываний при кратковременных
+      # разрывах scrape (GC pause, restart).
+      # ---------------------------------------------------------------------------
+      - alert: ServiceDown
+        expr: |
+          up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сервис {{ $labels.job }} недоступен"
+          description: >
+            Prometheus не получает метрики от сервиса {{ $labels.job }}
+            (target {{ $labels.instance }}) уже более 2 минут.
+            Возможные причины: crash, restart, network partition, exporter упал.
+          runbook: "https://wiki.internal/runbooks/service-down"
+
+      # ---------------------------------------------------------------------------
+      # HIGH ERROR RATE (5xx)
+      # ---------------------------------------------------------------------------
+      # Доля ответов с кодом 5xx превышает 5% от общего числа HTTP-запросов
+      # за последние 5 минут.
+      #
+      # Метрика: http_server_requests_seconds_count{outcome="SERVER_ERROR", job="spring-boot-app"}
+      #         http_server_requests_seconds_count{job="spring-boot-app"}
+      #
+      # Порог: 5% — приемлемый уровень ошибок для production.
+      # Для staging/dev можно повысить до 10-20%.
+      # ---------------------------------------------------------------------------
+      - alert: HighErrorRate
+        expr: >
+          sum(rate(http_server_requests_seconds_count{outcome="SERVER_ERROR", job="spring-boot-app"}[5m]))
+          /
+          sum(rate(http_server_requests_seconds_count{job="spring-boot-app"}[5m]))
+          > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Высокая доля 5xx ошибок на backend ({{ $value | humanizePercentage }})"
+          description: >
+            Доля серверных ошибок (5xx) на Spring Boot сервисе составляет
+            {{ $value | humanizePercentage }} за последние 5 минут (порог: 5%).
+            Проверьте логи app: `docker compose logs -f app`
+          runbook: "https://wiki.internal/runbooks/high-error-rate"
+
+      # ---------------------------------------------------------------------------
+      # HIGH LATENCY (p95)
+      # ---------------------------------------------------------------------------
+      # 95-й перцентиль времени ответа HTTP-запросов превышает порог.
+      #
+      # Метрика: http_server_requests_seconds_bucket{job="spring-boot-app"}
+      #          histogram_quantile(0.95, ...)
+      #
+      # Порог: 2.0 секунды — для API endpoint'ов (не фоновые задачи).
+      # Для endpoint'ов с ML-предсказанием (тяжёлый запрос) порог может быть
+      # выше — см. отдельное правило или лейбл uri="/api/v1/ml/**".
+      # ---------------------------------------------------------------------------
+      - alert: HighLatencyP95
+        expr: >
+          histogram_quantile(0.95,
+            sum(rate(http_server_requests_seconds_bucket{job="spring-boot-app"}[10m]))
+            by (le)
+          )
+          > 2.0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Высокая задержка p95 на backend ({{ $value | humanizeDuration }})"
+          description: >
+            95-й перцентиль времени ответа HTTP-запросов составляет
+            {{ $value | humanizeDuration }} за последние 10 минут (порог: 2.0s).
+            Возможные причины: медленный БД-запрос, GC pause, перегрузка CPU.
+          runbook: "https://wiki.internal/runbooks/high-latency"
+
+      # ---------------------------------------------------------------------------
+      # DISK SPACE (TODO: node_exporter)
+      # ---------------------------------------------------------------------------
+      # Для мониторинга дискового пространства требуется node_exporter или
+      # аналогичный exporter. В текущей конфигурации docker-compose его нет.
+      #
+      # Когда node_exporter будет добавлен (см. docker-compose.yml), раскомментировать
+      # и настроить правило ниже:
+      #
+      # - alert: DiskSpaceLow
+      #   expr: >
+      #     (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})
+      #     < 0.15
+      #   for: 5m
+      #   labels:
+      #     severity: warning
+      #   annotations:
+      #     summary: "Место на диске заканчивается ({{ $value | humanizePercentage }} свободно)"
+      #     description: >
+      #       Свободно менее 15% места на разделе {{ $labels.mountpoint }}.
+      #       Проверьте логи, артефакты, volumes.
+      #     runbook: "https://wiki.internal/runbooks/disk-space-low"
+      #
+      # NOTE: Для Docker-контейнеров также важно мониторить volume postgres-data,
+      # prometheus-data, kafka-data — они могут переполниться.
+
+      # ---------------------------------------------------------------------------
+      # KAFKA CONSUMER LAG (TODO: Kafka exporter / JMX exporter)
+      # ---------------------------------------------------------------------------
+      # Для мониторинга lag'а Kafka-консумеров требуется Kafka Exporter или
+      # Spring Boot Kafka Metrics (Micrometer).
+      #
+      # Вариант 1 — Kafka Exporter (от danielqsj/kafka-exporter):
+      #   alert: HighKafkaConsumerLag
+      #   expr: >
+      #     kafka_consumer_group_lag{topic="telemetry.raw.v1"} > 10000
+      #   for: 5m
+      #   labels:
+      #     severity: warning
+      #   annotations: ...
+      #
+      # Вариант 2 — Micrometer Kafka metrics (Spring Boot 3.x):
+      #   alert: HighKafkaConsumerLag
+      #   expr: >
+      #     sum(kafka_consumer_manager_records_lag_max{topic="telemetry.raw.v1"}) by (group) > 10000
+      #   for: 5m
+      #   labels: ...
+      #
+      # Порог: 10 000 сообщений — зависит от throughput.
+      # telemetry.raw.v1 — тема сырой телеметрии (см. docker-compose KAFKA_TELEMETRY_RAW_TOPIC).
+
+  - name: power-asset-application.rules
+    rules:
+
+      # ---------------------------------------------------------------------------
+      # JVM MEMORY HIGH
+      # ---------------------------------------------------------------------------
+      # Если используемый heap превышает 85% от MaxRAM (75% от memory limit контейнера),
+      # это может привести к частым GC и деградации производительности.
+      #
+      # Метрика: jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}
+      # ---------------------------------------------------------------------------
+      - alert: JvmMemoryHigh
+        expr: >
+          sum(jvm_memory_used_bytes{area="heap", id="G1 Survivor Space"}) by (job)
+          /
+          sum(jvm_memory_max_bytes{area="heap", id="G1 Survivor Space"}) by (job)
+          > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Высокое использование JVM heap на {{ $labels.job }}"
+          description: >
+            Использование heap-памяти JVM составляет {{ $value | humanizePercentage }}
+            (порог: 85%). Возможны frequent GC pauses и деградация latency.
+          runbook: "https://wiki.internal/runbooks/jvm-memory-high"
+
+      # ---------------------------------------------------------------------------
+      # JVM GC OVERHEAD
+      # ---------------------------------------------------------------------------
+      # Если время, затрачиваемое на GC, превышает 10% от общего времени за 10 минут.
+      #
+      # Метрика: jvm_gc_pause_seconds_count и jvm_gc_pause_seconds_sum (Micrometer)
+      # ---------------------------------------------------------------------------
+      - alert: JvmGcOverhead
+        expr: >
+          sum(rate(jvm_gc_pause_seconds_sum[10m]))
+          /
+          sum(rate(jvm_gc_pause_seconds_count[10m]))
+          > 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Высокая нагрузка GC на {{ $labels.job }}"
+          description: >
+            Среднее время пауз GC превышает 10% от интервала оценки.
+            Проверьте heap size, возможные утечки памяти.
+          runbook: "https://wiki.internal/runbooks/jvm-gc-overhead"
+
+      # ---------------------------------------------------------------------------
+      # DATABASE CONNECTION POOL EXHAUSTION (HikariCP)
+      # ---------------------------------------------------------------------------
+      # Если активные соединения превышают 80% от максимального размера пула.
+      #
+      # Метрика: hikaricp_connections_active / hikaricp_connections_max
+      # ---------------------------------------------------------------------------
+      - alert: DatabaseConnectionPoolExhaustion
+        expr: >
+          sum(hikaricp_connections_active) by (job)
+          /
+          sum(hikaricp_connections_max) by (job)
+          > 0.80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Пул БД почти исчерпан на {{ $labels.job }}"
+          description: >
+            Активных соединений с БД {{ $value | humanizePercentage }} от максимума.
+            Риск таймаутов запросов. Проверьте медленные SQL-запросы и leak detection.
+          runbook: "https://wiki.internal/runbooks/db-connection-pool"
+
+      # ---------------------------------------------------------------------------
+      # ML SERVICE DOWN
+      # ---------------------------------------------------------------------------
+      # ML-сервис недоступен. Это влияет на все предсказания рисков.
+      #
+      # Метрика: up{job="ml-service"}
+      # ---------------------------------------------------------------------------
+      - alert: MlServiceDown
+        expr: |
+          up{job="ml-service"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ML-сервис недоступен"
+          description: >
+            Prometheus не получает метрики от ML-сервиса (ml-service:8000)
+            уже более 2 минут. Предсказания отказов недоступны.
+            Проверьте: `docker compose logs -f ml-service`
+          runbook: "https://wiki.internal/runbooks/ml-service-down"
+
+      # ---------------------------------------------------------------------------
+      # ML PREDICTION ERROR RATE
+      # ---------------------------------------------------------------------------
+      # Доля неудачных запросов к ML-API превышает 10% за 5 минут.
+      #
+      # Метрики: ml_prediction_errors_total{error_type="..."}
+      #          ml_prediction_requests_total
+      #
+      # NOTE: Метрики экспортируются через prometheus-fastapi-instrumentator
+      #       на endpoint'е /metrics (см. ml-service/app/main.py).
+      # ---------------------------------------------------------------------------
+      - alert: MlPredictionErrorRate
+        expr: >
+          sum(rate(ml_prediction_errors_total[5m]))
+          /
+          sum(rate(ml_prediction_requests_total[5m]))
+          > 0.10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Высокая доля ошибок ML-предсказаний ({{ $value | humanizePercentage }})"
+          description: >
+            Доля неудачных запросов к ML-API превышает 10% за 5 минут.
+            Возможные причины: невалидные входные данные, модель не загружена, OOM.
+          runbook: "https://wiki.internal/runbooks/ml-prediction-errors"
+
+      # ---------------------------------------------------------------------------
+      # POSTGRES DOWN
+      # ---------------------------------------------------------------------------
+      # PostgreSQL недоступен (нет scrape от exporter или сам контейнер упал).
+      #
+      # Метрика: up{job="postgres"} — потребуется добавление exporter'а.
+      #
+      # В текущей конфигурации PostgreSQL мониторится через healthcheck в
+      # docker-compose, но не через Prometheus. Для интеграции добавить:
+      #   - job_name: "postgres"
+      #     static_configs: [{targets: ["postgres:5432"]}]
+      #     metrics_path: /probe
+      #     relabel_configs: ...
+      #
+      # Альтернативно — использовать postgres_exporter (bitnami/postgresql-exporter).

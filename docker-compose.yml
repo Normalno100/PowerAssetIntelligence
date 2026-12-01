@@ -178,6 +178,7 @@ services:
       - "--storage.tsdb.retention.time=14d"
     volumes:
       - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/prometheus/prometheus-rules.yml:/etc/prometheus/prometheus-rules.yml:ro
       - prometheus-data:/prometheus
     depends_on:
       app:
