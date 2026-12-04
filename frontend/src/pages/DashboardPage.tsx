@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import type { Asset, TelemetryRecord } from '../types/api';
 import { AssetTable } from '../components/AssetTable';
 import { Heatmap } from '../components/Heatmap';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingState } from '../components/ui/LoadingState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -89,7 +90,9 @@ export function DashboardPage() {
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4"><h3 className="mb-2 text-sm font-semibold">Telemetry Trend</h3><Line data={telemetryChart} /></div>
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4"><h3 className="mb-2 text-sm font-semibold">Asset Criticality</h3><Bar data={criticalityChart} /></div>
       </section>
-      <Heatmap assets={assets} />
+      <ErrorBoundary title="Ошибка виджета Heatmap">
+        <Heatmap assets={assets} />
+      </ErrorBoundary>
       <section>
         <h2 className="mb-2 text-sm font-semibold text-slate-300">Asset Registry</h2>
         <AssetTable assets={assets} />
