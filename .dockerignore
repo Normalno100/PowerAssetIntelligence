@@ -1,11 +1,111 @@
-target
+# ──────────────────────────────────────────────────────────────
+# .dockerignore — Power Asset Intelligence
+# ──────────────────────────────────────────────────────────────
+
+# ── Secrets (НЕ ДОЛЖНЫ попадать ни в один образ) ──
+.env
+.env.*
+.env.local
+.env.dev
+.env.stage
+.env.prod
+*.pem
+*.key
+*.crt
+*.p12
+*.jks
+
+# ── Git ──
 .git
+.gitignore
+.gitattributes
+
+# ── IDE / Editor ──
 .idea
+.vscode
 *.iml
+*.swp
+*.swo
+*~
+.project
+.settings
+.classpath
+.ds_store
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+
+# ── Documentation (не нужны при сборке) ──
+*.md
+docs/
+CONTRIBUTING*
+LICENSE
+CHANGELOG*
+ROADMAP*
+
+# ── Tests (не нужны в production-образе) ──
+**/test/
+**/tests/
+**/test_*.py
+**/test_*.java
+**/*Test.java
+**/*Spec.java
+**/*Tests.java
+**/test-output/
+**/coverage/
+*.coverage
+
+# ── Python ──
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+venv/
+.venv/
+env/
+*.egg-info/
+*.egg
+dist/
+build/
+*.so
+
+# ── Node.js / Frontend ──
+node_modules
 frontend/node_modules
 frontend/dist
-ml-service/data
-ml-service/models
-ml-service/train.py
-*.pyc
-__pycache__
+frontend/build
+*.tsbuildinfo
+
+# ── Java / Maven ──
+target/
+*.class
+*.jar
+*.war
+*.ear
+**/target/
+
+# ── General build artifacts ──
+*.log
+*.tmp
+*.bak
+*.cache
+
+# ── CI / CD (не нужны в контексте сборки) ──
+.github/
+.gitlab-ci.yml
+.travis.yml
+Jenkinsfile
+.circleci/
+
+# ── Project-specific artifacts ──
+logs/
+ops/
+tools/
+*.pptx
+*.xlsx
+*.csv
+result*.txt
+test_output.txt
+tsconfig.tsbuildinfo
