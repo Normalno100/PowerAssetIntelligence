@@ -67,6 +67,13 @@ export function DashboardPage() {
     return { labels: Object.keys(groups), datasets: [{ label: 'Assets', data: Object.values(groups), backgroundColor: ['#22c55e', '#f59e0b', '#ef4444'] }] };
   }, [assets]);
 
+  const stats = useMemo(() => [
+    assets.length,
+    assets.filter((a) => a.status === 'ACTIVE').length,
+    assets.filter((a) => a.criticality === 'CRITICAL').length,
+    new Set(assets.map((a) => a.location)).size,
+  ], [assets]);
+
   if (loading) {
     return <LoadingState message="Загрузка дашборда…" />;
   }
@@ -83,7 +90,7 @@ export function DashboardPage() {
     <>
       <section className="grid gap-4 md:grid-cols-4">
         {['Total Assets', 'Online', 'High Risk', 'Regions'].map((k, i) => (
-          <div key={k} className="rounded-xl border border-slate-800 bg-slate-900 p-4"><p className="text-xs text-slate-400">{k}</p><p className="text-2xl font-bold">{[assets.length, assets.filter((a) => a.status === 'ACTIVE').length, assets.filter((a) => a.criticality === 'CRITICAL').length, new Set(assets.map((a) => a.location)).size][i]}</p></div>
+          <div key={k} className="rounded-xl border border-slate-800 bg-slate-900 p-4"><p className="text-xs text-slate-400">{k}</p><p className="text-2xl font-bold">{stats[i]}</p></div>
         ))}
       </section>
       <section className="grid gap-4 lg:grid-cols-2">

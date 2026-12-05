@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Line } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip } from 'chart.js';
@@ -63,6 +63,15 @@ export function AssetDetailsPage() {
     return () => abortRef.current?.abort();
   }, [loadData]);
 
+  const telemetryChart = useMemo(() => ({
+    labels: telemetry.map((t) => new Date(t.timestamp).toLocaleTimeString()),
+    datasets: [
+      { label: 'Vibration mm/s', data: telemetry.map((t) => t.vibrationMmSec), borderColor: '#a78bfa' },
+      { label: 'Temperature °C', data: telemetry.map((t) => t.temperatureCelsius), borderColor: '#f87171' },
+      { label: 'Load %', data: telemetry.map((t) => t.loadPercent), borderColor: '#fbbf24' }
+    ]
+  }), [telemetry]);
+
   const handleRunAssessment = () => {
     setRiskLoading(true);
     api.createAssessment(id)
@@ -91,7 +100,7 @@ export function AssetDetailsPage() {
         <h2 className="text-xl font-semibold">{asset.name}</h2>
         <p className="text-sm text-slate-400">{asset.type} • {asset.location} • {asset.status}</p>
       </section>
-      <section className="rounded-xl border border-slate-800 bg-slate-900 p-4"><h3 className="mb-3 font-semibold">Detailed Telemetry</h3><Line data={{ labels: telemetry.map((t) => new Date(t.timestamp).toLocaleTimeString()), datasets: [{ label: 'Vibration mm/s', data: telemetry.map((t) => t.vibrationMmSec), borderColor: '#a78bfa' }, { label: 'Temperature °C', data: telemetry.map((t) => t.temperatureCelsius), borderColor: '#f87171' }, { label: 'Load %', data: telemetry.map((t) => t.loadPercent), borderColor: '#fbbf24' }] }} /></section>
+      <section className="rounded-xl border border-slate-800 bg-slate-900 p-4"><h3 className="mb-3 font-semibold">Detailed Telemetry</h3><Line data={telemetryChart} /></section>
       <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
         <h3 className="mb-3 font-semibold">AI Risk Explainability</h3>
         {risk === null ? (
