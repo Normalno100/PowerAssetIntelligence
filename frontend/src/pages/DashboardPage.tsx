@@ -12,11 +12,14 @@ import { EmptyState } from '../components/ui/EmptyState';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip, Legend);
 
+const HEATMAP_VISIBLE_THRESHOLD = 100;
+
 export function DashboardPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [telemetry, setTelemetry] = useState<TelemetryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const loadData = useCallback(() => {
@@ -98,7 +101,12 @@ export function DashboardPage() {
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4"><h3 className="mb-2 text-sm font-semibold">Asset Criticality</h3><Bar data={criticalityChart} /></div>
       </section>
       <ErrorBoundary title="Ошибка виджета Heatmap">
-        <Heatmap assets={assets} />
+        <Heatmap
+          assets={assets}
+          showAll={showAll}
+          onToggleShowAll={() => setShowAll((prev) => !prev)}
+          visibleThreshold={HEATMAP_VISIBLE_THRESHOLD}
+        />
       </ErrorBoundary>
       <section>
         <h2 className="mb-2 text-sm font-semibold text-slate-300">Asset Registry</h2>
