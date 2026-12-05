@@ -44,3 +44,7 @@ bin/
 .env
 .env.*
 !.env.example
+
+### SSL certificates (self-signed, dev only) ###
+ops/nginx/ssl/server.crt
+ops/nginx/ssl/server.key
