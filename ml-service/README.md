@@ -12,8 +12,13 @@ ml-service/
 │   └── telemetry_training.csv
 ├── models/
 │   └── failure_model.joblib
+├── tests/
+│   └── test_api.py        # API tests (pytest)
 ├── train.py               # Training pipeline
 ├── requirements.txt
+├── requirements-dev.txt
+├── ruff.toml
+├── .mypy.ini
 └── Dockerfile
 ```
 
@@ -27,6 +32,27 @@ python train.py
 
 ```bash
 uvicorn app.main:app --reload --port 8000
+```
+
+## Development
+
+Install dev dependencies:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+Run all quality checks (lint + type-check + tests):
+
+```bash
+# Lint
+ruff check app/ train.py tests/
+
+# Type-check
+mypy app/ train.py tests/
+
+# Tests (requires model artefact)
+pytest tests/ -v --cov=app --cov-report=term-missing
 ```
 
 ## Predict endpoint

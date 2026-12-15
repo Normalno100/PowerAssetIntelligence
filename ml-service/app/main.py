@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import os
 import sys
@@ -7,14 +9,13 @@ import numpy as np
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
-
-from app.model import FailureModel
-from app.schemas import RiskScoreResponse, TelemetryPayload
+from prometheus_client import Counter, Histogram
 
 # ─── Prometheus metrics ───────────────────────────────────────────────
 from prometheus_fastapi_instrumentator import Instrumentator
-from prometheus_client import Counter, Histogram
+
+from app.model import FailureModel
+from app.schemas import RiskScoreResponse, TelemetryPayload
 
 _ml_prediction_errors = Counter(
     "ml_prediction_errors_total",
@@ -78,7 +79,7 @@ WHITELIST_PATHS = {"/health", "/docs", "/openapi.json", "/redoc"}
 
 
 @app.middleware("http")
-async def api_key_middleware(request: Request, call_next):
+async def api_key_middleware(request: Request, call_next: Any) -> Any:
     """Require X-API-Key header for all endpoints except whitelist."""
     if request.url.path in WHITELIST_PATHS:
         return await call_next(request)
@@ -109,7 +110,6 @@ async def validation_exception_handler(
         loc = err.get("loc", ())
         field = loc[-1] if loc else "unknown"
         msg = err.get("msg", str(err.get("type", "")))
-        input_val = err.get("input")
         # Never log the full input if it could contain secrets
         errors.append({"field": field, "message": msg})
 
@@ -165,7 +165,7 @@ def health() -> dict[str, str]:
 
 
 @app.get("/model-info")
-def model_info() -> dict:
+def model_info() -> dict[str, Any]:
     """Return model metadata (version, hash, build date, etc.)."""
     info: dict[str, Any] = {"status": "loaded"}
     if model.metadata:
@@ -199,7 +199,7 @@ async def predict(payload: TelemetryPayload) -> RiskScoreResponse:
     try:
         _validate_features(features)
     except ValueError as exc:
-        return JSONResponse(
+        return JSONResponse(  # type: ignore[no-any-return]
             status_code=422,
             content={
                 "detail": "Invalid feature values: NaN or Inf detected.",
@@ -213,7 +213,7 @@ async def predict(payload: TelemetryPayload) -> RiskScoreResponse:
             "Prediction requested but model unavailable",
             extra={"asset_id": payload.asset_id},
         )
-        return JSONResponse(
+        return JSONResponse(  # type: ignore[no-any-return]
             status_code=503,
             content={
                 "detail": "Model service is currently unavailable. Please retry later.",
@@ -231,7 +231,7 @@ async def predict(payload: TelemetryPayload) -> RiskScoreResponse:
             extra={"asset_id": payload.asset_id},
             exc_info=True,
         )
-        return JSONResponse(
+        return JSONResponse(  # type: ignore[no-any-return]
             status_code=500,
             content={
                 "detail": "Model prediction failed. Please retry or contact support.",

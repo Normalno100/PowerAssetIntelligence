@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -16,4 +18,4 @@ class RiskScoreResponse(BaseModel):
     asset_id: str
     failure_probability: float = Field(..., ge=0, le=1)
     risk_score: int = Field(..., ge=0, le=100)
-    risk_level: str
+    risk_level: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]

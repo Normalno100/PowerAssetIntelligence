@@ -6,11 +6,9 @@ Run with:
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -243,10 +241,11 @@ class TestModelUnavailable:
         try:
             # Re-import to trigger reload (in production the app would restart)
             import importlib
-            import app.model as model_mod
-            importlib.reload(model_mod)
 
             import app.main as main_mod
+            import app.model as model_mod
+
+            importlib.reload(model_mod)
             importlib.reload(main_mod)
 
             reload_client = TestClient(main_mod.app)
@@ -276,8 +275,10 @@ class TestModelUnavailable:
             MODEL_PATH.write_bytes(b"this is not a valid joblib file")
 
             import importlib
-            import app.model as model_mod
+
             import app.main as main_mod
+            import app.model as model_mod
+
             importlib.reload(model_mod)
             importlib.reload(main_mod)
 

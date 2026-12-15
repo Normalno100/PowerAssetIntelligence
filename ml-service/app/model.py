@@ -3,7 +3,6 @@ import logging
 from pathlib import Path
 
 import joblib
-import numpy as np
 import pandas as pd
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "failure_model.joblib"
@@ -58,10 +57,10 @@ class FailureModel:
             self._available = False
 
     @staticmethod
-    def _load_metadata() -> dict:
+    def _load_metadata() -> dict[str, object]:
         """Load model metadata from JSON file."""
         if METADATA_PATH.exists():
-            return json.loads(METADATA_PATH.read_text())
+            return json.loads(METADATA_PATH.read_text())  # type: ignore[no-any-return]
         return {}
 
     def is_available(self) -> bool:
