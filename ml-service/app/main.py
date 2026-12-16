@@ -7,6 +7,9 @@ from typing import Any
 
 import numpy as np
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Histogram
@@ -60,6 +63,15 @@ _logger = logging.getLogger("ml-service")
 _logger.setLevel(logging.INFO)
 _logger.handlers = [_handler]
 
+# ─── CORS configuration (env-driven whitelist) ──────────────────────────
+# Comma-separated list of allowed origins; empty string → no CORS middleware.
+# Example: http://localhost:5173,https://example.com
+_CORS_ORIGINS = os.getenv("CORS_URL", "").strip()
+origins: list[str] = [o.strip() for o in _CORS_ORIGINS.split(",") if o.strip()] if _CORS_ORIGINS else []
+
+# ─── Rate limiter (in-process, for dev / small deployments) ─────────────
+limiter = Limiter(key_func=get_remote_address, default_limits=[])
+
 # ─── FastAPI application ──────────────────────────────────────────────
 app = FastAPI(
     title="Power Asset Failure Prediction Service",
@@ -72,6 +84,19 @@ _model_available = True  # flipped to False on load failure
 
 # ─── Prometheus metrics registration ──────────────────────────────────
 Instrumentator().instrument(app).expose(app, endpoint="/metrics")
+
+# ─── CORS middleware ───────────────────────────────────────────────────
+if origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["X-API-Key", "Content-Type"],
+    )
+
+# ─── Rate limiting middleware ──────────────────────────────────────────
+app.state.limiter = limiter
 
 # ─── API Key authentication ───────────────────────────────────────────
 ML_API_KEY = os.getenv("ML_API_KEY", "ml-dev-key-change-me")
@@ -183,6 +208,7 @@ def _validate_features(features: list[float]) -> None:
 
 
 @app.post("/v1/predict", response_model=RiskScoreResponse)
+@limiter.limit("30/minute")
 async def predict(payload: TelemetryPayload) -> Any:
     features = [
         payload.temperature_c,
