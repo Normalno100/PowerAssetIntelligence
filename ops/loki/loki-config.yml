@@ -27,7 +27,11 @@ schema_config:
 limits_config:
   retention_period: 336h
 
+# DEV-ONLY: Compactor отключён для single-replica стенда.
+# В single-replica конфигурации compaction не нужна — нет дубликатов индексов.
+# Для production (multi-replica, S3/GCS object storage):
+#   - включить retention_enabled: true
+#   - вынести working_directory на общий volume или использовать backend (S3)
+#   - настроить compaction_interval под нагрузку
 compactor:
-  working_directory: /loki/compactor
-  compaction_interval: 10m
-  retention_enabled: true
+  disabled: true

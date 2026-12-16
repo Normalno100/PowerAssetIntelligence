@@ -749,6 +749,66 @@ receivers:
 
 ---
 
+## ⚠️ Отличия dev-стенда от прод-требований
+
+Текущий `docker-compose.yml` рассчитан на **локальную разработку и тестирование**.
+Ниже — ключевые ограничения и инструкции по адаптации под production.
+
+### Kafka
+
+| Параметр | Dev (текущий) | Production |
+|----------|---------------|------------|
+| Брокеры | 1 (single-broker, image `bitnamilegacy/kafka:3.7.0`) | 3+ брокеров в K8s / VM-кластере |
+| `offsets.topic.replication.factor` | `1` | `3` |
+| `transaction.state.log.replication.factor` | `1` | `3` |
+| `transaction.state.log.min.isr` | `1` | `2` |
+| `min.insync.replicas` (топики) | не задан (default 1) | `2` |
+| `num.partitions` | default (1) | `3–12` в зависимости от throughput |
+
+**Что менять для production:**
+1. Заменить single-broker на 3-нодовый кластер (Helm-чарт Confluent/Kafka, Strimzi в K8s, или мануальный Docker Compose с 3 брокерами).
+2. Установить `RF=3` для системных топиков (offsets, transactions).
+3. Настроить `min.insync.replicas=2` глобально или на уровне топов.
+4. Увеличить `KAFKA_CFG_LOG_RETENTION_HOURS` до 720–2160 (30–90 дней) в зависимости от compliance.
+
+> Код в `docker-compose.yml` помечен комментарием `DEV-ONLY` — см. сервис `kafka`.
+
+### Prometheus
+
+| Параметр | Dev (текущий) | Production |
+|----------|---------------|------------|
+| `retention.time` | `14d` (переменная `PROMETHEUS_RETENTION`) | `30–90d` |
+| Хранилище | local volume (`prometheus-data`) | local SSD / S3 (via Thanos/Cortex) |
+| Alertmanager | отсутствует | обязательный |
+
+**Оценка дискового пространства:**
+
+| Метрик | Запись / день | 30 дней | 90 дней |
+|--------|--------------|---------|---------|
+| 1 000 | ~500 МБ | ~15 ГБ (сжатие ~5 ГБ) | ~45 ГБ (~15 ГБ) |
+| 10 000 | ~5 ГБ | ~150 ГБ (~50 ГБ) | ~450 ГБ (~150 ГБ) |
+
+> Для production с 10k+ метрик — рассмотреть Thanos или Cortex для объектного хранилища.
+
+> Значение по умолчанию задаётся через `PROMETHEUS_RETENTION` в `.env` (default `14d`).
+
+### Loki
+
+| Параметр | Dev (текущий) | Production |
+|----------|---------------|------------|
+| Replication factor | `1` | `2–3` |
+| Compactor | **отключён** (`disabled: true`) | включён (`disabled: false`) |
+| Object storage | filesystem (local volume) | S3 / GCS / Azure Blob |
+| Retention | `336h` (14 дней) | настраивается через `limits_config.retention_period` |
+
+**Почему compactor отключён:**
+В single-replica конфигурации нет дубликатов индексов — compaction бесполезна и только потребляет ресурсы.
+Для production с multi-replica и object storage compactor необходим для:
+- удаления старых чанков (compaction)
+- принудительного удаления логов по `retention_enabled: true`
+
+---
+
 ## 🤝 Вклад в проект
 
 Мы приветствуем вклад! Пожалуйста:

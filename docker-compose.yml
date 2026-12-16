@@ -60,6 +60,9 @@ services:
       KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # DEV-ONLY: replication_factor=1 для single-broker стенда.
+      # Для production: 3+ брокера, RF=3, min.insync.replicas=2.
+      # См. раздел README «Отличия dev-стенда от прод-требований».
       KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: 1
@@ -176,7 +179,11 @@ services:
           cpus: '0.1'
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--storage.tsdb.retention.time=14d"
+      # DEV: 14d — достаточно для локальной разработки и отладки.
+      # Для production: 30–90 дней в зависимости от объёма метрик и доступного диска.
+      # Оценка: ~1–2 ГБ на метрику в секунду ≈ 1000 метрик × 15s интервал → ~500 МБ/день.
+      # 30 дней ≈ 15 ГБ, 90 дней ≈ 45 ГБ (с учётом сжатия — в 2–3 раза меньше).
+      - "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-14d}"
     volumes:
       - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./ops/prometheus/prometheus-rules.yml:/etc/prometheus/prometheus-rules.yml:ro
