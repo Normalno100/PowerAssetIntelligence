@@ -133,7 +133,22 @@ class TestPredictHappyPath:
             "failure_probability",
             "risk_score",
             "risk_level",
+            "model_version",
         }
+
+    def test_prediction_contains_model_version(self):
+        """model_version must be present and non-empty in the prediction response."""
+        resp = client.post(
+            "/v1/predict",
+            json=VALID_PAYLOAD,
+            headers={"X-API-Key": ML_API_KEY},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "model_version" in data
+        assert isinstance(data["model_version"], str)
+        assert len(data["model_version"]) > 0
+        assert data["model_version"] != "unknown"
 
     def test_risk_level_mapping(self):
         """Test that risk levels are assigned correctly for boundary probabilities."""

@@ -183,7 +183,7 @@ def _validate_features(features: list[float]) -> None:
 
 
 @app.post("/v1/predict", response_model=RiskScoreResponse)
-async def predict(payload: TelemetryPayload) -> RiskScoreResponse:
+async def predict(payload: TelemetryPayload) -> Any:
     features = [
         payload.temperature_c,
         payload.load_pct,
@@ -249,9 +249,25 @@ async def predict(payload: TelemetryPayload) -> RiskScoreResponse:
     else:
         risk_level = "LOW"
 
+    # model_version is mandatory — fail if metadata is missing
+    model_version = model.metadata.get("model_version") if model.metadata else None
+    if not model_version:
+        _logger.error(
+            "model_version is missing from model metadata — cannot return prediction",
+            extra={"asset_id": payload.asset_id},
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": "Model metadata is incomplete: model_version is missing. "
+                          "Re-train the model or provide MODEL_VERSION env var.",
+            },
+        )
+
     return RiskScoreResponse(
         asset_id=payload.asset_id,
         failure_probability=failure_probability,
         risk_score=risk_score,
         risk_level=risk_level,
+        model_version=model_version,
     )

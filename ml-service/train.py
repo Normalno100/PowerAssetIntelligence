@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import joblib
@@ -5,6 +6,14 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    confusion_matrix,
+    f1_score,
+    precision_recall_curve,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -98,8 +107,45 @@ def train() -> dict | None:
     ])
     pipeline.fit(x_train, y_train)
 
+    y_pred = pipeline.predict(x_test)
+    y_proba = pipeline.predict_proba(x_test)[:, 1]
+
     acc = pipeline.score(x_test, y_test)
-    print(f"Validation accuracy: {acc:.4f}")
+    prec_macro = precision_score(y_test, y_pred, average="macro", zero_division=0)
+    rec_macro = recall_score(y_test, y_pred, average="macro", zero_division=0)
+    f1_macro = f1_score(y_test, y_pred, average="macro", zero_division=0)
+    prec_weighted = precision_score(y_test, y_pred, average="weighted", zero_division=0)
+    rec_weighted = recall_score(y_test, y_pred, average="weighted", zero_division=0)
+    f1_weighted = f1_score(y_test, y_pred, average="weighted", zero_division=0)
+    roc_auc = roc_auc_score(y_test, y_proba)
+    precision_vals, recall_vals, _pr = precision_recall_curve(y_test, y_proba)
+    # PR-AUC via trapezoidal rule (np.trapz removed in NumPy 2.x)
+    # precision_recall_curve returns recall in decreasing order, so reverse for
+    # correct positive area computation
+    pr_auc = float(np.trapezoid(precision_vals[::-1], recall_vals[::-1]))
+    # clamp pr_auc to [0, 1]
+    pr_auc = max(0.0, min(1.0, pr_auc))
+
+    cm = confusion_matrix(y_test, y_pred).tolist()
+
+    # Threshold used for hard predictions (logistic regression default is 0.5)
+    threshold = 0.5
+
+    print("=" * 60)
+    print("Validation Metrics")
+    print("=" * 60)
+    print(f"  Accuracy:                {acc:.4f}")
+    print(f"  Precision (macro):       {prec_macro:.4f}")
+    print(f"  Recall  (macro):         {rec_macro:.4f}")
+    print(f"  F1      (macro):         {f1_macro:.4f}")
+    print(f"  Precision (weighted):    {prec_weighted:.4f}")
+    print(f"  Recall  (weighted):      {rec_weighted:.4f}")
+    print(f"  F1      (weighted):      {f1_weighted:.4f}")
+    print(f"  ROC-AUC:                 {roc_auc:.4f}")
+    print(f"  PR-AUC:                  {pr_auc:.4f}")
+    print(f"  Classification threshold: {threshold}")
+    print(f"  Confusion matrix:\n{cm}")
+    print("=" * 60)
 
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(pipeline, MODEL_PATH)
@@ -125,14 +171,42 @@ def train() -> dict | None:
         "framework": "scikit-learn",
         "framework_version": importlib.metadata.version("scikit-learn"),
         "model_hash_sha256": model_hash,
+        "threshold": threshold,
         "accuracy": round(acc, 4),
+        "precision_macro": round(prec_macro, 4),
+        "recall_macro": round(rec_macro, 4),
+        "f1_macro": round(f1_macro, 4),
+        "precision_weighted": round(prec_weighted, 4),
+        "recall_weighted": round(rec_weighted, 4),
+        "f1_weighted": round(f1_weighted, 4),
+        "roc_auc": round(roc_auc, 4),
+        "pr_auc": round(pr_auc, 4),
+        "confusion_matrix": cm,
         "feature_columns": FEATURE_COLUMNS,
         "n_training_samples": len(x_train),
         "n_test_samples": len(x_test),
     }
 
-    METADATA_PATH.write_text(__import__("json").dumps(metadata, indent=2))
+    METADATA_PATH.write_text(json.dumps(metadata, indent=2, ensure_ascii=False))
     print(f"Metadata saved to {METADATA_PATH}")
+
+    # ── Save standalone metrics.json ─────────────────────────────
+    metrics_path = MODEL_PATH.parent / "metrics.json"
+    metrics = {
+        "accuracy": round(acc, 4),
+        "precision_macro": round(prec_macro, 4),
+        "recall_macro": round(rec_macro, 4),
+        "f1_macro": round(f1_macro, 4),
+        "precision_weighted": round(prec_weighted, 4),
+        "recall_weighted": round(rec_weighted, 4),
+        "f1_weighted": round(f1_weighted, 4),
+        "roc_auc": round(roc_auc, 4),
+        "pr_auc": round(pr_auc, 4),
+        "threshold": threshold,
+        "confusion_matrix": cm,
+    }
+    metrics_path.write_text(json.dumps(metrics, indent=2, ensure_ascii=False))
+    print(f"Metrics saved to {metrics_path}")
 
     return metadata
 

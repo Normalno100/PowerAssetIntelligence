@@ -19,3 +19,4 @@ class RiskScoreResponse(BaseModel):
     failure_probability: float = Field(..., ge=0, le=1)
     risk_score: int = Field(..., ge=0, le=100)
     risk_level: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+    model_version: str = Field(..., description="Version of the ML model used for this prediction")
