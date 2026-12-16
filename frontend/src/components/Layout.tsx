@@ -30,9 +30,13 @@ export function Layout({ children }: PropsWithChildren) {
                 key={link.to}
                 to={link.to}
                 className={`rounded-md px-3 py-2 text-sm ${
-                  location.pathname === link.to
-                    ? 'bg-brand-700 text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  link.to === '/'
+                    ? location.pathname === '/'
+                      ? 'bg-brand-700 text-white'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    : location.pathname.startsWith(link.to)
+                      ? 'bg-brand-700 text-white'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 {link.label}
