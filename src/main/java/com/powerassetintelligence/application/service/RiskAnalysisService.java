@@ -6,6 +6,9 @@ import com.powerassetintelligence.application.dto.RiskAssessmentSnapshotResponse
 import com.powerassetintelligence.application.dto.RiskFactorResponse;
 import com.powerassetintelligence.application.dto.RiskFeaturesResponse;
 import com.powerassetintelligence.application.port.in.AssessRiskUseCase;
+import com.powerassetintelligence.application.port.in.GetLatestRiskAssessmentUseCase;
+import com.powerassetintelligence.application.port.in.FindRiskAssessmentsByAssetUseCase;
+import com.powerassetintelligence.application.port.in.FindTopRiskyAssetsUseCase;
 import com.powerassetintelligence.application.port.out.AssetRepositoryPort;
 import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
@@ -28,7 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
-public class RiskAnalysisService implements AssessRiskUseCase {
+public class RiskAnalysisService
+        implements AssessRiskUseCase,
+                   GetLatestRiskAssessmentUseCase,
+                   FindRiskAssessmentsByAssetUseCase,
+                   FindTopRiskyAssetsUseCase {
 
     private final AssetRepositoryPort assetRepository;
     private final RiskFeaturesExtractor riskFeaturesExtractor;
@@ -96,6 +103,7 @@ public class RiskAnalysisService implements AssessRiskUseCase {
         );
     }
 
+    @Override
     public RiskAssessmentResponse getLatest(UUID assetId) {
         assetRepository.findById(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
@@ -104,6 +112,7 @@ public class RiskAnalysisService implements AssessRiskUseCase {
                 .orElseThrow(() -> new ResourceNotFoundException("Risk assessment not found for asset: " + assetId));
     }
 
+    @Override
     public PageResult<RiskAssessmentResponse> findByAsset(UUID assetId, PageRequest pageRequest) {
         assetRepository.findById(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
@@ -112,6 +121,7 @@ public class RiskAnalysisService implements AssessRiskUseCase {
         return new PageResult<>(content, result.page(), result.size(), result.totalElements(), result.totalPages());
     }
 
+    @Override
     public PageResult<RiskAssessmentResponse> findTopRisky(PageRequest pageRequest) {
         var result = riskAssessmentRepository.findAll(pageRequest);
         var content = result.content().stream().map(this::toResponse).toList();

@@ -3,6 +3,7 @@ package com.powerassetintelligence.application.service;
 import com.powerassetintelligence.application.dto.RiskAssessmentComparisonResponse;
 import com.powerassetintelligence.application.dto.RiskFactorChangeResponse;
 import com.powerassetintelligence.application.dto.RiskFactorResponse;
+import com.powerassetintelligence.application.port.in.CompareRiskAssessmentsUseCase;
 import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
 import com.powerassetintelligence.application.port.out.RiskAssessmentRepositoryPort;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Transactional(readOnly = true)
-public class RiskAssessmentComparisonService {
+public class RiskAssessmentComparisonService implements CompareRiskAssessmentsUseCase {
 
     private final RiskAssessmentRepositoryPort repository;
 
@@ -39,6 +40,7 @@ public class RiskAssessmentComparisonService {
     /**
      * Compares the latest assessment with the previous one for the given asset.
      */
+    @Override
     public RiskAssessmentComparisonResponse compareLatest(UUID assetId) {
         Optional<RiskAssessment> currentOpt = repository.findFirstByAssetIdOrderByAssessedAtDesc(assetId);
         if (currentOpt.isEmpty()) {

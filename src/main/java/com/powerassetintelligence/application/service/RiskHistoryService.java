@@ -2,6 +2,7 @@ package com.powerassetintelligence.application.service;
 
 import com.powerassetintelligence.application.dto.RiskTrendPoint;
 import com.powerassetintelligence.application.dto.RiskTrendResponse;
+import com.powerassetintelligence.application.port.in.GetRiskTrendUseCase;
 import com.powerassetintelligence.application.port.out.AssetRepositoryPort;
 import com.powerassetintelligence.application.port.out.RiskAssessmentRepositoryPort;
 import com.powerassetintelligence.core.ai.RiskTrendCalculator;
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Transactional(readOnly = true)
-public class RiskHistoryService {
+public class RiskHistoryService implements GetRiskTrendUseCase {
 
     private final AssetRepositoryPort assetRepository;
     private final RiskAssessmentRepositoryPort riskAssessmentRepositoryPort;
@@ -48,6 +49,7 @@ public class RiskHistoryService {
      * @param limit   maximum number of <b>latest</b> assessments to include
      * @return risk trend response with points and summary statistics
      */
+    @Override
     public RiskTrendResponse getTrend(UUID assetId, int limit) {
         // 1. Verify asset exists
         assetRepository.findById(assetId)

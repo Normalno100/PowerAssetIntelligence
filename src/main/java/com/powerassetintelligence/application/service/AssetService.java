@@ -8,6 +8,10 @@ import com.powerassetintelligence.domain.model.AssetCriticality;
 import com.powerassetintelligence.domain.model.AssetStatus;
 import com.powerassetintelligence.domain.model.AssetType;
 import com.powerassetintelligence.application.port.in.RegisterAssetUseCase;
+import com.powerassetintelligence.application.port.in.SearchAssetsUseCase;
+import com.powerassetintelligence.application.port.in.GetAssetByIdUseCase;
+import com.powerassetintelligence.application.port.in.UpdateAssetUseCase;
+import com.powerassetintelligence.application.port.in.DecommissionAssetUseCase;
 import com.powerassetintelligence.application.port.out.AssetRepositoryPort;
 import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
@@ -20,7 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
-public class AssetService implements RegisterAssetUseCase {
+public class AssetService
+        implements RegisterAssetUseCase,
+                   SearchAssetsUseCase,
+                   GetAssetByIdUseCase,
+                   UpdateAssetUseCase,
+                   DecommissionAssetUseCase {
 
     private final AssetRepositoryPort assetRepository;
 
@@ -50,6 +59,7 @@ public class AssetService implements RegisterAssetUseCase {
         return toResponse(assetRepository.save(asset));
     }
 
+    @Override
     public PageResult<AssetResponse> search(
             AssetType type,
             AssetStatus status,
@@ -62,10 +72,12 @@ public class AssetService implements RegisterAssetUseCase {
         return new PageResult<>(content, result.page(), result.size(), result.totalElements(), result.totalPages());
     }
 
+    @Override
     public AssetResponse getById(UUID assetId) {
         return toResponse(getAsset(assetId));
     }
 
+    @Override
     @Transactional
     public AssetResponse update(UUID assetId, AssetUpdateCommand command) {
         Asset asset = getAsset(assetId);
@@ -82,6 +94,7 @@ public class AssetService implements RegisterAssetUseCase {
         return toResponse(assetRepository.save(asset));
     }
 
+    @Override
     @Transactional
     public AssetResponse decommission(UUID assetId) {
         Asset asset = getAsset(assetId);

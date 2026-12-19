@@ -5,11 +5,13 @@ import com.powerassetintelligence.application.dto.RiskAssessmentDetailsResponse;
 import com.powerassetintelligence.application.dto.RiskAssessmentResponse;
 import com.powerassetintelligence.application.dto.RiskTrendResponse;
 import com.powerassetintelligence.application.port.in.AssessRiskUseCase;
+import com.powerassetintelligence.application.port.in.GetLatestRiskAssessmentUseCase;
+import com.powerassetintelligence.application.port.in.FindRiskAssessmentsByAssetUseCase;
+import com.powerassetintelligence.application.port.in.FindTopRiskyAssetsUseCase;
+import com.powerassetintelligence.application.port.in.GetRiskTrendUseCase;
+import com.powerassetintelligence.application.port.in.CompareRiskAssessmentsUseCase;
 import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
-import com.powerassetintelligence.application.service.RiskAnalysisService;
-import com.powerassetintelligence.application.service.RiskAssessmentComparisonService;
-import com.powerassetintelligence.application.service.RiskHistoryService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.UUID;
@@ -27,21 +29,27 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class RiskAnalysisController {
 
-    private final RiskAnalysisService riskAnalysisService;
     private final AssessRiskUseCase assessRiskUseCase;
-    private final RiskAssessmentComparisonService comparisonService;
-    private final RiskHistoryService riskHistoryService;
+    private final GetLatestRiskAssessmentUseCase getLatestRiskAssessmentUseCase;
+    private final FindRiskAssessmentsByAssetUseCase findRiskAssessmentsByAssetUseCase;
+    private final FindTopRiskyAssetsUseCase findTopRiskyAssetsUseCase;
+    private final GetRiskTrendUseCase getRiskTrendUseCase;
+    private final CompareRiskAssessmentsUseCase compareRiskAssessmentsUseCase;
 
     public RiskAnalysisController(
-            RiskAnalysisService riskAnalysisService,
             AssessRiskUseCase assessRiskUseCase,
-            RiskAssessmentComparisonService comparisonService,
-            RiskHistoryService riskHistoryService
+            GetLatestRiskAssessmentUseCase getLatestRiskAssessmentUseCase,
+            FindRiskAssessmentsByAssetUseCase findRiskAssessmentsByAssetUseCase,
+            FindTopRiskyAssetsUseCase findTopRiskyAssetsUseCase,
+            GetRiskTrendUseCase getRiskTrendUseCase,
+            CompareRiskAssessmentsUseCase compareRiskAssessmentsUseCase
     ) {
-        this.riskAnalysisService = riskAnalysisService;
         this.assessRiskUseCase = assessRiskUseCase;
-        this.comparisonService = comparisonService;
-        this.riskHistoryService = riskHistoryService;
+        this.getLatestRiskAssessmentUseCase = getLatestRiskAssessmentUseCase;
+        this.findRiskAssessmentsByAssetUseCase = findRiskAssessmentsByAssetUseCase;
+        this.findTopRiskyAssetsUseCase = findTopRiskyAssetsUseCase;
+        this.getRiskTrendUseCase = getRiskTrendUseCase;
+        this.compareRiskAssessmentsUseCase = compareRiskAssessmentsUseCase;
     }
 
     @PostMapping("/assets/{assetId}/risk-assessments")
@@ -51,12 +59,12 @@ public class RiskAnalysisController {
 
     @GetMapping("/assets/{assetId}/risk-assessments/latest")
     public RiskAssessmentResponse getLatest(@PathVariable UUID assetId) {
-        return riskAnalysisService.getLatest(assetId);
+        return getLatestRiskAssessmentUseCase.getLatest(assetId);
     }
 
     @GetMapping("/assets/{assetId}/risk-assessments/latest/comparison")
     public RiskAssessmentComparisonResponse getLatestComparison(@PathVariable UUID assetId) {
-        return comparisonService.compareLatest(assetId);
+        return compareRiskAssessmentsUseCase.compareLatest(assetId);
     }
 
     @GetMapping("/assets/{assetId}/risk-assessments")
@@ -65,7 +73,7 @@ public class RiskAnalysisController {
             @PageableDefault(size = 20, sort = "assessedAt") Pageable pageable
     ) {
         var pageRequest = WebPageMapper.toPageRequest(pageable);
-        var result = riskAnalysisService.findByAsset(assetId, pageRequest);
+        var result = findRiskAssessmentsByAssetUseCase.findByAsset(assetId, pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }
 
@@ -74,7 +82,7 @@ public class RiskAnalysisController {
             @PageableDefault(size = 20, sort = "riskScore", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         var pageRequest = WebPageMapper.toPageRequest(pageable);
-        var result = riskAnalysisService.findTopRisky(pageRequest);
+        var result = findTopRiskyAssetsUseCase.findTopRisky(pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }
 
@@ -85,6 +93,6 @@ public class RiskAnalysisController {
             @org.springframework.web.bind.annotation.RequestParam(value = "limit", defaultValue = "20")
             @Min(1) @Max(100) int limit
     ) {
-        return riskHistoryService.getTrend(assetId, limit);
+        return getRiskTrendUseCase.getTrend(assetId, limit);
     }
 }

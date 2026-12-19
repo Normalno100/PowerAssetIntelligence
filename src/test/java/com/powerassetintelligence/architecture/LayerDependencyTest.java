@@ -119,4 +119,17 @@ class LayerDependencyTest {
                     .andShould()
                     .beAnnotatedWith(org.springframework.stereotype.Service.class)
                     .as("application-сервисы не должны зависеть друг от друга");
+
+    // =========================================================================
+    // 7. web — не должен зависеть от application.service (конкретных сервисов)
+    // =========================================================================
+    @ArchTest
+    ArchRule webNoApplicationServiceDependency =
+            noClasses()
+                    .that()
+                    .resideInAPackage("..infrastructure.web..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("..application.service..")
+                    .as("web-контроллеры не должны зависеть от application-сервисов (только от интерфейсов)");
 }

@@ -4,8 +4,8 @@ import com.powerassetintelligence.application.dto.TelemetryAcceptedResponse;
 import com.powerassetintelligence.application.dto.TelemetryCreateCommand;
 import com.powerassetintelligence.application.dto.TelemetryResponse;
 import com.powerassetintelligence.application.port.in.IngestTelemetryUseCase;
+import com.powerassetintelligence.application.port.in.GetTelemetryByAssetUseCase;
 import com.powerassetintelligence.application.port.out.PageResult;
-import com.powerassetintelligence.application.service.TelemetryService;
 import com.powerassetintelligence.infrastructure.web.dto.TelemetryCreateRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -23,12 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class TelemetryController {
 
-    private final TelemetryService telemetryService;
     private final IngestTelemetryUseCase ingestTelemetryUseCase;
+    private final GetTelemetryByAssetUseCase getTelemetryByAssetUseCase;
 
-    public TelemetryController(TelemetryService telemetryService, IngestTelemetryUseCase ingestTelemetryUseCase) {
-        this.telemetryService = telemetryService;
+    public TelemetryController(
+            IngestTelemetryUseCase ingestTelemetryUseCase,
+            GetTelemetryByAssetUseCase getTelemetryByAssetUseCase
+    ) {
         this.ingestTelemetryUseCase = ingestTelemetryUseCase;
+        this.getTelemetryByAssetUseCase = getTelemetryByAssetUseCase;
     }
 
     /**
@@ -56,12 +59,12 @@ public class TelemetryController {
             @PageableDefault(size = 100, sort = "timestamp") Pageable pageable
     ) {
         var pageRequest = WebPageMapper.toPageRequest(pageable);
-        var result = telemetryService.findByAsset(assetId, pageRequest);
+        var result = getTelemetryByAssetUseCase.findByAsset(assetId, pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }
 
     @GetMapping("/assets/{assetId}/telemetry/latest")
     public TelemetryResponse getLatest(@PathVariable UUID assetId) {
-        return telemetryService.getLatest(assetId);
+        return getTelemetryByAssetUseCase.getLatest(assetId);
     }
 }

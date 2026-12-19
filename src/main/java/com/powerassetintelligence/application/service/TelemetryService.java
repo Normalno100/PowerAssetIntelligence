@@ -4,6 +4,7 @@ import com.powerassetintelligence.application.dto.TelemetryAcceptedResponse;
 import com.powerassetintelligence.application.dto.TelemetryCreateCommand;
 import com.powerassetintelligence.application.dto.TelemetryResponse;
 import com.powerassetintelligence.application.port.in.IngestTelemetryUseCase;
+import com.powerassetintelligence.application.port.in.GetTelemetryByAssetUseCase;
 import com.powerassetintelligence.application.port.out.AssetRepositoryPort;
 import com.powerassetintelligence.application.port.out.TelemetryEventPublisher;
 import com.powerassetintelligence.application.port.out.TelemetryRepositoryPort;
@@ -23,7 +24,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @Transactional(readOnly = true)
-public class TelemetryService implements IngestTelemetryUseCase {
+public class TelemetryService
+        implements IngestTelemetryUseCase,
+                   GetTelemetryByAssetUseCase {
 
     private final AssetRepositoryPort assetRepository;
     private final TelemetryRepositoryPort telemetryRecordRepository;
@@ -199,6 +202,7 @@ public class TelemetryService implements IngestTelemetryUseCase {
         return toResponse(telemetryRecordRepository.save(telemetryRecord));
     }
 
+    @Override
     public PageResult<TelemetryResponse> findByAsset(UUID assetId, PageRequest pageRequest) {
         assetRepository.findById(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
@@ -207,6 +211,7 @@ public class TelemetryService implements IngestTelemetryUseCase {
         return new PageResult<>(content, result.page(), result.size(), result.totalElements(), result.totalPages());
     }
 
+    @Override
     public TelemetryResponse getLatest(UUID assetId) {
         assetRepository.findById(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));

@@ -1,8 +1,8 @@
 package com.powerassetintelligence.infrastructure.web;
 
 import com.powerassetintelligence.infrastructure.security.JwtTokenProvider;
-import com.powerassetintelligence.infrastructure.security.dto.LoginRequest;
-import com.powerassetintelligence.infrastructure.security.dto.LoginResponse;
+import com.powerassetintelligence.infrastructure.web.dto.LoginRequest;
+import com.powerassetintelligence.infrastructure.web.dto.LoginResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

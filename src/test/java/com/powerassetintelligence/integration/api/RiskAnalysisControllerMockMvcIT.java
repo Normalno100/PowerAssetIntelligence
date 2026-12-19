@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.powerassetintelligence.application.dto.RiskTrendPoint;
 import com.powerassetintelligence.application.dto.RiskTrendResponse;
-import com.powerassetintelligence.application.service.RiskHistoryService;
+import com.powerassetintelligence.application.port.in.GetRiskTrendUseCase;
 import com.powerassetintelligence.core.ai.TrendDirection;
 import com.powerassetintelligence.domain.model.RiskLevel;
 import com.powerassetintelligence.testsupport.BaseIntegrationTest;
@@ -30,7 +30,7 @@ class RiskAnalysisControllerMockMvcIT extends BaseIntegrationTest {
     private static final UUID VALID_ASSET_ID = UUID.randomUUID();
 
     @MockBean
-    private RiskHistoryService riskHistoryService;
+    private GetRiskTrendUseCase getRiskTrendUseCase;
 
     @Autowired
     private MockMvc mockMvc;
@@ -65,7 +65,7 @@ class RiskAnalysisControllerMockMvcIT extends BaseIntegrationTest {
     // ---------------------------------------------------------------------
     @Test
     void getRiskTrend_validAssetDefaultLimit_shouldReturn200() throws Exception {
-        when(riskHistoryService.getTrend(eq(VALID_ASSET_ID), eq(20))).thenReturn(sampleResponse);
+        when(getRiskTrendUseCase.getTrend(eq(VALID_ASSET_ID), eq(20))).thenReturn(sampleResponse);
 
         mockMvc.perform(get("/api/v1/assets/{assetId}/risk-assessments/trend", VALID_ASSET_ID)
                         .contentType(MediaType.APPLICATION_JSON))
@@ -85,7 +85,7 @@ class RiskAnalysisControllerMockMvcIT extends BaseIntegrationTest {
     // ---------------------------------------------------------------------
     @Test
     void getRiskTrend_validAssetWithCustomLimit_shouldReturn200() throws Exception {
-        when(riskHistoryService.getTrend(eq(VALID_ASSET_ID), eq(5))).thenReturn(sampleResponse);
+        when(getRiskTrendUseCase.getTrend(eq(VALID_ASSET_ID), eq(5))).thenReturn(sampleResponse);
 
         mockMvc.perform(get("/api/v1/assets/{assetId}/risk-assessments/trend", VALID_ASSET_ID)
                         .param("limit", "5")
@@ -149,7 +149,7 @@ class RiskAnalysisControllerMockMvcIT extends BaseIntegrationTest {
                 null,
                 TrendDirection.STABLE
         );
-        when(riskHistoryService.getTrend(eq(VALID_ASSET_ID), eq(1))).thenReturn(singlePoint);
+        when(getRiskTrendUseCase.getTrend(eq(VALID_ASSET_ID), eq(1))).thenReturn(singlePoint);
 
         mockMvc.perform(get("/api/v1/assets/{assetId}/risk-assessments/trend", VALID_ASSET_ID)
                         .param("limit", "1")
@@ -163,7 +163,7 @@ class RiskAnalysisControllerMockMvcIT extends BaseIntegrationTest {
     // ---------------------------------------------------------------------
     @Test
     void getRiskTrend_limitOneHundred_shouldReturn200() throws Exception {
-        when(riskHistoryService.getTrend(eq(VALID_ASSET_ID), eq(100))).thenReturn(sampleResponse);
+        when(getRiskTrendUseCase.getTrend(eq(VALID_ASSET_ID), eq(100))).thenReturn(sampleResponse);
 
         mockMvc.perform(get("/api/v1/assets/{assetId}/risk-assessments/trend", VALID_ASSET_ID)
                         .param("limit", "100")

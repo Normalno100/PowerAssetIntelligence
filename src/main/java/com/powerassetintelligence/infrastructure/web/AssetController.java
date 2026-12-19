@@ -2,8 +2,11 @@ package com.powerassetintelligence.infrastructure.web;
 
 import com.powerassetintelligence.application.dto.AssetResponse;
 import com.powerassetintelligence.application.port.in.RegisterAssetUseCase;
+import com.powerassetintelligence.application.port.in.SearchAssetsUseCase;
+import com.powerassetintelligence.application.port.in.GetAssetByIdUseCase;
+import com.powerassetintelligence.application.port.in.UpdateAssetUseCase;
+import com.powerassetintelligence.application.port.in.DecommissionAssetUseCase;
 import com.powerassetintelligence.application.port.out.PageResult;
-import com.powerassetintelligence.application.service.AssetService;
 import com.powerassetintelligence.domain.model.AssetCriticality;
 import com.powerassetintelligence.domain.model.AssetStatus;
 import com.powerassetintelligence.domain.model.AssetType;
@@ -28,12 +31,24 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/assets")
 public class AssetController {
 
-    private final AssetService assetService;
     private final RegisterAssetUseCase registerAssetUseCase;
+    private final SearchAssetsUseCase searchAssetsUseCase;
+    private final GetAssetByIdUseCase getAssetByIdUseCase;
+    private final UpdateAssetUseCase updateAssetUseCase;
+    private final DecommissionAssetUseCase decommissionAssetUseCase;
 
-    public AssetController(AssetService assetService, RegisterAssetUseCase registerAssetUseCase) {
-        this.assetService = assetService;
+    public AssetController(
+            RegisterAssetUseCase registerAssetUseCase,
+            SearchAssetsUseCase searchAssetsUseCase,
+            GetAssetByIdUseCase getAssetByIdUseCase,
+            UpdateAssetUseCase updateAssetUseCase,
+            DecommissionAssetUseCase decommissionAssetUseCase
+    ) {
         this.registerAssetUseCase = registerAssetUseCase;
+        this.searchAssetsUseCase = searchAssetsUseCase;
+        this.getAssetByIdUseCase = getAssetByIdUseCase;
+        this.updateAssetUseCase = updateAssetUseCase;
+        this.decommissionAssetUseCase = decommissionAssetUseCase;
     }
 
     @PostMapping
@@ -51,22 +66,22 @@ public class AssetController {
             @PageableDefault(size = 20, sort = "name") Pageable pageable
     ) {
         var pageRequest = WebPageMapper.toPageRequest(pageable);
-        var result = assetService.search(type, status, criticality, location, pageRequest);
+        var result = searchAssetsUseCase.search(type, status, criticality, location, pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }
 
     @GetMapping("/{assetId}")
     public AssetResponse getById(@PathVariable UUID assetId) {
-        return assetService.getById(assetId);
+        return getAssetByIdUseCase.getById(assetId);
     }
 
     @PatchMapping("/{assetId}")
     public AssetResponse update(@PathVariable UUID assetId, @Valid @RequestBody AssetUpdateRequest request) {
-        return assetService.update(assetId, AssetWebMapper.toUpdateCommand(request));
+        return updateAssetUseCase.update(assetId, AssetWebMapper.toUpdateCommand(request));
     }
 
     @PostMapping("/{assetId}/decommission")
     public AssetResponse decommission(@PathVariable UUID assetId) {
-        return assetService.decommission(assetId);
+        return decommissionAssetUseCase.decommission(assetId);
     }
 }

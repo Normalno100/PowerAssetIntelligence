@@ -1,4 +1,4 @@
-package com.powerassetintelligence.infrastructure.security.dto;
+package com.powerassetintelligence.infrastructure.web.dto;
 
 public record LoginRequest(
         String username,
