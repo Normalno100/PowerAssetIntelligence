@@ -227,8 +227,8 @@ class RiskFeaturesExtractorTest {
 
     // ===== Test 5: Mixed null values =====
     @Test
-    @DisplayName("Test 5 - mixed null значения: статистика только по существующим ненулевым")
-    void shouldComputeStatsOnlyOverNonNullNonZeroValues() {
+    @DisplayName("Test 5 - mixed null значения: статистика только по существующим значениям")
+    void shouldComputeStatsOnlyOverNonNullValues() {
         Asset asset = createAsset();
 
         // temperature: 70, null, 90 → average over non-null non-zero = (70+90)/2 = 80
@@ -256,13 +256,87 @@ class RiskFeaturesExtractorTest {
 
         RiskFeatures features = extractor.extractWithSnapshot(asset).features();
 
-        // Temperature: non-null non-zero values = [70, 90], avg = 80, max = 90
+        // Temperature: non-null values = [70, 90], avg = 80, max = 90
         assertThat(features.averageTemperatureCelsius()).isEqualByComparingTo(new BigDecimal("80"));
         assertThat(features.maxTemperatureCelsius()).isEqualByComparingTo(new BigDecimal("90"));
 
-        // Load: non-null non-zero values = [50, 80], avg = 65, max = 80
+        // Load: non-null values = [50, 80], avg = 65, max = 80
         assertThat(features.averageLoadPercent()).isEqualByComparingTo(new BigDecimal("65"));
         assertThat(features.maxLoadPercent()).isEqualByComparingTo(new BigDecimal("80"));
+    }
+
+    // ===== Test 5a: Zero values must be included in statistics =====
+    @Test
+    @DisplayName("Test 5a - нулевые показания учитываются: [0, 0, 10] → average 3.33, max 10")
+    void shouldIncludeZeroValuesInAverageAndMax() {
+        Asset asset = createAsset();
+
+        TelemetryRecord t1 = telemetry(
+                BigDecimal.ZERO, BigDecimal.ZERO, 0,
+                FIXED_NOW.minus(20, java.time.temporal.ChronoUnit.HOURS)
+        );
+        TelemetryRecord t2 = telemetry(
+                BigDecimal.ZERO, BigDecimal.ZERO, 0,
+                FIXED_NOW.minus(12, java.time.temporal.ChronoUnit.HOURS)
+        );
+        TelemetryRecord t3 = telemetry(
+                new BigDecimal("10"), BigDecimal.ZERO, 0,
+                FIXED_NOW.minus(3, java.time.temporal.ChronoUnit.HOURS)
+        );
+
+        List<TelemetryRecord> records = List.of(t1, t2, t3);
+
+        when(telemetryRepository.findFirstByAssetIdOrderByTimestampDesc(TEST_ASSET_ID))
+                .thenReturn(Optional.of(t3));
+        when(telemetryRepository.findByAssetIdAndTimestampRange(TEST_ASSET_ID, FROM_24H_AGO, FIXED_NOW))
+                .thenReturn(records);
+        when(maintenanceRepository.countByAssetIdAndRepairDateGreaterThanEqual(TEST_ASSET_ID, LocalDate.of(2024, 6, 15)))
+                .thenReturn(0L);
+
+        RiskFeatures features = extractor.extractWithSnapshot(asset).features();
+
+        assertThat(features.averageTemperatureCelsius())
+                .isEqualByComparingTo(new BigDecimal("3.33"));
+        assertThat(features.maxTemperatureCelsius())
+                .isEqualByComparingTo(new BigDecimal("10"));
+        assertThat(features.averageLoadPercent())
+                .isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(features.maxLoadPercent())
+                .isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    // ===== Test 5b: All zero values =====
+    @Test
+    @DisplayName("Test 5b - только нулевые показания: average 0.00, max 0")
+    void shouldReturnZeroStatsWhenAllValuesAreZero() {
+        Asset asset = createAsset();
+
+        TelemetryRecord record1 = telemetry(
+                BigDecimal.ZERO, BigDecimal.ZERO, 0,
+                FIXED_NOW.minus(12, java.time.temporal.ChronoUnit.HOURS)
+        );
+        TelemetryRecord record2 = telemetry(
+                BigDecimal.ZERO, BigDecimal.ZERO, 0,
+                FIXED_NOW.minus(6, java.time.temporal.ChronoUnit.HOURS)
+        );
+
+        when(telemetryRepository.findFirstByAssetIdOrderByTimestampDesc(TEST_ASSET_ID))
+                .thenReturn(Optional.of(record2));
+        when(telemetryRepository.findByAssetIdAndTimestampRange(TEST_ASSET_ID, FROM_24H_AGO, FIXED_NOW))
+                .thenReturn(List.of(record1, record2));
+        when(maintenanceRepository.countByAssetIdAndRepairDateGreaterThanEqual(TEST_ASSET_ID, LocalDate.of(2024, 6, 15)))
+                .thenReturn(0L);
+
+        RiskFeatures features = extractor.extractWithSnapshot(asset).features();
+
+        assertThat(features.averageTemperatureCelsius())
+                .isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(features.maxTemperatureCelsius())
+                .isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(features.averageLoadPercent())
+                .isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(features.maxLoadPercent())
+                .isEqualByComparingTo(BigDecimal.ZERO);
     }
 
     // ===== Test 6: Deterministic clock =====

@@ -1,6 +1,7 @@
 package com.powerassetintelligence.application.dto;
 
 import com.powerassetintelligence.domain.model.RiskLevel;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -18,6 +19,6 @@ public record RiskAssessmentResponse(
         String explanation,
         Instant createdAt,
         RiskAssessmentSnapshotResponse snapshot,
-        String scoringSource
+        ScoringSource scoringSource
 ) {
 }

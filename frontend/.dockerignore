@@ -1,0 +1,21 @@
+# Build context for frontend/Dockerfile (context: ./frontend).
+# Root .dockerignore does NOT apply to this nested context.
+
+# Dependencies and build output (rebuilt inside the image)
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets / local env
+.env
+*.local
+
+# VCS / IDE / logs
+.git/
+.idea/
+.vscode/
+*.log
+
+# Docs
+*.md

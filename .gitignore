@@ -45,6 +45,33 @@ bin/
 .env.*
 !.env.example
 
-### SSL certificates (self-signed, dev only) ###
-ops/nginx/ssl/server.crt
-ops/nginx/ssl/server.key
+### Local ops credentials and certificates (dev only) ###
+ops/nginx/ssl/
+ops/nginx/.htpasswd
+
+### Java / Maven build output ###
+target/
+**/target/
+
+### Frontend build output and dependencies ###
+node_modules/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+### Python / ML ###
+__pycache__/
+*.py[cod]
+.venv/
+ml-service/.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+ml-service/models/
+ml-service/data/
+
+### Runtime logs ###
+logs/
+*.log

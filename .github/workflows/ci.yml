@@ -200,6 +200,36 @@ jobs:
         run: npm run build
         working-directory: frontend
 
+  frontend-tests:
+    name: frontend (tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Cache node_modules
+        uses: actions/cache@v4
+        with:
+          path: frontend/node_modules
+          key: ${{ runner.os }}-frontend-nm-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-frontend-nm-
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Run tests
+        run: npm run test
+        working-directory: frontend
+
   # ────────────────────────────────────────────────────────────────────
   # ML SERVICE — Python / FastAPI
   # ────────────────────────────────────────────────────────────────────
@@ -215,27 +245,29 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
+          cache-dependency-path: |
+            ml-service/requirements.txt
+            ml-service/requirements-dev.txt
 
       - name: Cache pip
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('ml-service/requirements.txt') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('ml-service/requirements.txt', 'ml-service/requirements-dev.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-
 
       - name: Install lint tools
-        run: pip install ruff mypy
-
-      - name: Install project deps
-        run: pip install -r ml-service/requirements.txt
+        run: pip install -r requirements-dev.txt
         working-directory: ml-service
 
       - name: Ruff check
-        run: ruff check ml-service/app ml-service/tests ml-service/train.py
+        run: ruff check app tests train.py
+        working-directory: ml-service
 
       - name: Ruff format
-        run: ruff format --check ml-service/app ml-service/tests ml-service/train.py
+        run: ruff format --check app tests train.py
+        working-directory: ml-service
 
   ml-pytest:
     name: ml (pytest)
@@ -249,17 +281,20 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
+          cache-dependency-path: |
+            ml-service/requirements.txt
+            ml-service/requirements-dev.txt
 
       - name: Cache pip
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('ml-service/requirements.txt') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('ml-service/requirements.txt', 'ml-service/requirements-dev.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-
 
       - name: Install dependencies
-        run: pip install -r ml-service/requirements.txt pytest httpx
+        run: pip install -r requirements.txt -r requirements-dev.txt
         working-directory: ml-service
 
       - name: Train model (for tests)
@@ -267,7 +302,8 @@ jobs:
         working-directory: ml-service
 
       - name: Run pytest
-        run: pytest ml-service/tests -v
+        run: pytest tests -v
+        working-directory: ml-service
 
   # ────────────────────────────────────────────────────────────────────
   # DOCKER — build images
@@ -279,6 +315,7 @@ jobs:
       - backend-compile
       - backend-unit-tests
       - frontend-build
+      - frontend-tests
       - ml-ruff
       - ml-pytest
     steps:

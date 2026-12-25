@@ -1,0 +1,37 @@
+# Build context for ml-service/Dockerfile (context: ./ml-service).
+# Root .dockerignore does NOT apply to this nested context.
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Python caches / tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Tests and dev-only tooling
+tests/
+.coverage
+htmlcov/
+coverage.xml
+
+# Generated artifacts — the Dockerfile retrains from scratch in the builder
+# stage, so stale host data/models must not enter the context.
+data/
+models/
+
+# Secrets / local env
+.env
+.env.*
+
+# VCS / IDE / logs / docs
+.git/
+.idea/
+.vscode/
+*.log
+*.md

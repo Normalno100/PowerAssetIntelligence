@@ -14,6 +14,7 @@ import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -28,6 +29,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1")
 public class RiskAnalysisController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "assessedAt",
+            "riskScore",
+            "riskLevel",
+            "modelVersion",
+            "scoringSource",
+            "createdAt"
+    );
 
     private final AssessRiskUseCase assessRiskUseCase;
     private final GetLatestRiskAssessmentUseCase getLatestRiskAssessmentUseCase;
@@ -72,7 +83,7 @@ public class RiskAnalysisController {
             @PathVariable UUID assetId,
             @PageableDefault(size = 20, sort = "assessedAt") Pageable pageable
     ) {
-        var pageRequest = WebPageMapper.toPageRequest(pageable);
+        var pageRequest = WebPageMapper.toPageRequest(pageable, ALLOWED_SORT_FIELDS);
         var result = findRiskAssessmentsByAssetUseCase.findByAsset(assetId, pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }
@@ -81,7 +92,7 @@ public class RiskAnalysisController {
     public PageResult<RiskAssessmentResponse> findTopRisky(
             @PageableDefault(size = 20, sort = "riskScore", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        var pageRequest = WebPageMapper.toPageRequest(pageable);
+        var pageRequest = WebPageMapper.toPageRequest(pageable, ALLOWED_SORT_FIELDS);
         var result = findTopRiskyAssetsUseCase.findTopRisky(pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }

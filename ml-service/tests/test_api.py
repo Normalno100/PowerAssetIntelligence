@@ -44,6 +44,7 @@ def _ensure_model():
     if not MODEL_PATH.exists():
         # Import and run training
         import sys
+
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from train import train
 
@@ -52,6 +53,7 @@ def _ensure_model():
 
 
 # ─── 1. Health check ──────────────────────────────────────────────────
+
 
 class TestHealth:
     def test_health_returns_ok(self):
@@ -65,7 +67,27 @@ class TestHealth:
         assert resp.status_code == 200
 
 
+# ─── 1b. Prometheus metrics ────────────────────────────────────────────
+
+
+class TestMetrics:
+    def test_metrics_no_auth_required(self):
+        """Prometheus scrapes /metrics without X-API-Key."""
+        resp = client.get("/metrics")
+        assert resp.status_code == 200
+        assert "ml_prediction_requests_total" in resp.text
+
+    def test_metrics_ignores_invalid_api_key(self):
+        resp = client.get("/metrics", headers={"X-API-Key": "wrong-key"})
+        assert resp.status_code == 200
+
+    def test_predict_still_requires_api_key(self):
+        resp = client.post("/v1/predict", json=VALID_PAYLOAD)
+        assert resp.status_code == 401
+
+
 # ─── 2. Model info ────────────────────────────────────────────────────
+
 
 class TestModelInfo:
     def test_model_info_returns_metadata(self):
@@ -80,6 +102,7 @@ class TestModelInfo:
 
 
 # ─── 3. API key authentication ────────────────────────────────────────
+
 
 class TestAuthentication:
     def test_missing_api_key_returns_401(self):
@@ -105,6 +128,7 @@ class TestAuthentication:
 
 
 # ─── 4. Happy path — valid prediction ─────────────────────────────────
+
 
 class TestPredictHappyPath:
     def test_valid_prediction_returns_200(self):
@@ -153,20 +177,34 @@ class TestPredictHappyPath:
     def test_risk_level_mapping(self):
         """Test that risk levels are assigned correctly for boundary probabilities."""
         # LOW: risk_score < 30 → failure_probability < 0.30
-        low_payload = {**VALID_PAYLOAD, "temperature_c": 30, "vibration_mm_s": 0.5,
-                       "load_pct": 10, "age_years": 1, "failure_count_12m": 0}
+        low_payload = {
+            **VALID_PAYLOAD,
+            "temperature_c": 30,
+            "vibration_mm_s": 0.5,
+            "load_pct": 10,
+            "age_years": 1,
+            "failure_count_12m": 0,
+        }
         resp = client.post(
-            "/v1/predict", json=low_payload,
+            "/v1/predict",
+            json=low_payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
         assert resp.json()["risk_level"] == "LOW"
 
         # CRITICAL: risk_score >= 80 → high probability
-        critical_payload = {**VALID_PAYLOAD, "temperature_c": 140, "vibration_mm_s": 15,
-                            "load_pct": 150, "age_years": 50, "failure_count_12m": 10}
+        critical_payload = {
+            **VALID_PAYLOAD,
+            "temperature_c": 140,
+            "vibration_mm_s": 15,
+            "load_pct": 150,
+            "age_years": 50,
+            "failure_count_12m": 10,
+        }
         resp = client.post(
-            "/v1/predict", json=critical_payload,
+            "/v1/predict",
+            json=critical_payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
@@ -175,12 +213,14 @@ class TestPredictHappyPath:
 
 # ─── 5. Validation errors — 422 ───────────────────────────────────────
 
+
 class TestValidationErrors:
     def test_missing_required_field_returns_422(self):
         payload = {**VALID_PAYLOAD}
         del payload["temperature_c"]
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 422
@@ -192,7 +232,8 @@ class TestValidationErrors:
     def test_out_of_range_temperature_returns_422(self):
         payload = {**VALID_PAYLOAD, "temperature_c": 300}
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 422
@@ -200,7 +241,8 @@ class TestValidationErrors:
     def test_negative_vibration_returns_422(self):
         payload = {**VALID_PAYLOAD, "vibration_mm_s": -5}
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 422
@@ -208,7 +250,8 @@ class TestValidationErrors:
     def test_zero_voltage_returns_422(self):
         payload = {**VALID_PAYLOAD, "voltage_kv": 0}
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 422
@@ -217,7 +260,8 @@ class TestValidationErrors:
         """asset_id must be a non-empty string."""
         payload = {**VALID_PAYLOAD, "asset_id": "CABLE-789-XYZ"}
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
@@ -227,22 +271,24 @@ class TestValidationErrors:
         """Values exactly at ge/le boundaries should be accepted."""
         payload = {
             "asset_id": "BOUNDARY",
-            "temperature_c": -50,       # ge=-50
-            "load_pct": 0,              # ge=0
-            "vibration_mm_s": 0,        # ge=0
-            "voltage_kv": 0.01,         # gt=0
-            "humidity_pct": 100,        # le=100
-            "age_years": 100,           # le=100
-            "failure_count_12m": 100,   # le=100
+            "temperature_c": -50,  # ge=-50
+            "load_pct": 0,  # ge=0
+            "vibration_mm_s": 0,  # ge=0
+            "voltage_kv": 0.01,  # gt=0
+            "humidity_pct": 100,  # le=100
+            "age_years": 100,  # le=100
+            "failure_count_12m": 100,  # le=100
         }
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
 
 
 # ─── 6. Model unavailable — 503 ───────────────────────────────────────
+
 
 class TestModelUnavailable:
     def test_503_when_model_file_missing(self, tmp_path: Path):
@@ -272,7 +318,10 @@ class TestModelUnavailable:
             assert resp.status_code == 503
             data = resp.json()
             assert "detail" in data
-            assert "unavailable" in data["detail"].lower() or "unavailable" in data.get("detail", "").lower()
+            assert (
+                "unavailable" in data["detail"].lower()
+                or "unavailable" in data.get("detail", "").lower()
+            )
         finally:
             shutil.copy2(backup, MODEL_PATH)
             importlib.reload(model_mod)
@@ -312,6 +361,7 @@ class TestModelUnavailable:
 
 # ─── 7. Edge cases — feature values ───────────────────────────────────
 
+
 class TestEdgeCases:
     def test_minimum_valid_values(self):
         """All features at their minimum valid values."""
@@ -326,7 +376,8 @@ class TestEdgeCases:
             "failure_count_12m": 0,
         }
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
@@ -346,7 +397,8 @@ class TestEdgeCases:
             "failure_count_12m": 100,
         }
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
@@ -366,7 +418,8 @@ class TestEdgeCases:
             "failure_count_12m": 1,
         }
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
@@ -384,7 +437,8 @@ class TestEdgeCases:
             "failure_count_12m": 1,
         }
         resp = client.post(
-            "/v1/predict", json=payload,
+            "/v1/predict",
+            json=payload,
             headers={"X-API-Key": ML_API_KEY},
         )
         assert resp.status_code == 200
@@ -392,13 +446,15 @@ class TestEdgeCases:
 
 # ─── 8. Structured logging verification ───────────────────────────────
 
+
 class TestLogging:
     def test_validation_error_logs_warning(self, caplog: pytest.LogCaptureFixture):
         """Validation errors should log a warning, not an exception."""
         payload = {**VALID_PAYLOAD, "temperature_c": 9999}
         with caplog.at_level("WARNING", logger="ml-service"):
             client.post(
-                "/v1/predict", json=payload,
+                "/v1/predict",
+                json=payload,
                 headers={"X-API-Key": ML_API_KEY},
             )
         assert any("Validation error" in rec.message for rec in caplog.records)
@@ -410,4 +466,5 @@ class TestLogging:
             client.get("/health")
         # Health doesn't log, but the model loading does — check the handler
         from app.main import _logger
+
         assert any(isinstance(h, type(_logger.handlers[0])) for h in _logger.handlers)

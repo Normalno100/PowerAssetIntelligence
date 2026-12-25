@@ -4,7 +4,9 @@ import com.powerassetintelligence.application.port.out.MaintenanceRepositoryPort
 import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
 import com.powerassetintelligence.domain.model.MaintenanceRecord;
+import com.powerassetintelligence.infrastructure.persistence.entity.AssetEntity;
 import com.powerassetintelligence.infrastructure.persistence.mapper.PersistenceMapper;
+import com.powerassetintelligence.infrastructure.persistence.repository.AssetRepository;
 import com.powerassetintelligence.infrastructure.persistence.repository.MaintenanceRecordRepository;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -13,9 +15,22 @@ import org.springframework.stereotype.Component;
 @Component
 public class MaintenancePersistenceAdapter implements MaintenanceRepositoryPort {
     private final MaintenanceRecordRepository repository;
-    public MaintenancePersistenceAdapter(MaintenanceRecordRepository repository) { this.repository = repository; }
+    private final AssetRepository assetRepository;
+
+    public MaintenancePersistenceAdapter(
+            MaintenanceRecordRepository repository,
+            AssetRepository assetRepository
+    ) {
+        this.repository = repository;
+        this.assetRepository = assetRepository;
+    }
+
     @Override public MaintenanceRecord save(MaintenanceRecord record) {
-        var entity = new com.powerassetintelligence.infrastructure.persistence.entity.MaintenanceRecord(record.id(), null,
+        AssetEntity asset = assetRepository.findById(record.assetId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Asset not found: " + record.assetId()));
+        var entity = new com.powerassetintelligence.infrastructure.persistence.entity.MaintenanceRecord(
+                record.id(), asset,
                 record.repairDate(), record.maintenanceType(), record.description(), record.repairCost(), record.failureCode(),
                 record.performedBy(), record.replacedComponents());
         return PersistenceMapper.toDomain(repository.save(entity));

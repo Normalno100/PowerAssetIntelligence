@@ -14,6 +14,7 @@ import com.powerassetintelligence.infrastructure.web.dto.AssetCreateRequest;
 import com.powerassetintelligence.infrastructure.web.dto.AssetUpdateRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -30,6 +31,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/assets")
 public class AssetController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "type",
+            "name",
+            "installationDate",
+            "status",
+            "location",
+            "manufacturer",
+            "criticality",
+            "expectedServiceLifeYears",
+            "version",
+            "createdAt",
+            "updatedAt"
+    );
 
     private final RegisterAssetUseCase registerAssetUseCase;
     private final SearchAssetsUseCase searchAssetsUseCase;
@@ -65,7 +81,7 @@ public class AssetController {
             @RequestParam(required = false) String location,
             @PageableDefault(size = 20, sort = "name") Pageable pageable
     ) {
-        var pageRequest = WebPageMapper.toPageRequest(pageable);
+        var pageRequest = WebPageMapper.toPageRequest(pageable, ALLOWED_SORT_FIELDS);
         var result = searchAssetsUseCase.search(type, status, criticality, location, pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }

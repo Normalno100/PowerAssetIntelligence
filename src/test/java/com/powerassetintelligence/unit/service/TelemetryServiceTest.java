@@ -124,6 +124,12 @@ class TelemetryServiceTest {
                 telemetryEventPublisher,
                 transactionTemplate
         );
+
+        lenient().when(transactionTemplate.execute(any(TransactionCallback.class)))
+                .thenAnswer(invocation -> {
+                    TransactionCallback<?> callback = invocation.getArgument(0);
+                    return callback.doInTransaction(null);
+                });
     }
 
     // ---------------------------------------------------------------------
@@ -151,11 +157,6 @@ class TelemetryServiceTest {
     void persist_withExistingExternalId_shouldReturnExistingRecord() {
         TelemetryRecord existing = createTelemetryRecord(
                 UUID.fromString("11111111-1111-1111-1111-111111111111"), ASSET_ID, NOW);
-        when(transactionTemplate.execute(any(TransactionCallback.class)))
-                .thenAnswer(invocation -> {
-                    TransactionCallback<Object> callback = invocation.getArgument(0);
-                    return callback.doInTransaction(null);
-                });
         when(telemetryRepository.findByExternalTelemetryId("ext-tel-001"))
                 .thenReturn(Optional.of(existing));
 
@@ -163,6 +164,57 @@ class TelemetryServiceTest {
 
         assertEquals(existing.id(), response.id());
         verify(telemetryRepository, never()).save(any());
+    }
+
+    // ---------------------------------------------------------------------
+    // 2a. persist — non-transient errors are not retried
+    // ---------------------------------------------------------------------
+    @Test
+    void persistWithExternalId_assetNotFound_shouldNotRetry() {
+        when(telemetryRepository.findByExternalTelemetryId("ext-tel-001"))
+                .thenReturn(Optional.empty());
+        when(assetRepository.findById(ASSET_ID)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.persist(commandWithExternalId));
+
+        verify(transactionTemplate, times(1)).execute(any(TransactionCallback.class));
+    }
+
+    // ---------------------------------------------------------------------
+    // 2b. persist — retries DataIntegrityViolationException and resolves race
+    // ---------------------------------------------------------------------
+    @Test
+    void persistWithExternalId_dataIntegrityViolation_shouldRetryAndReturnExisting() {
+        TelemetryRecord existing = createTelemetryRecord(
+                UUID.fromString("11111111-1111-1111-1111-111111111111"), ASSET_ID, NOW);
+        when(telemetryRepository.findByExternalTelemetryId("ext-tel-001"))
+                .thenReturn(Optional.of(existing));
+        when(transactionTemplate.execute(any(TransactionCallback.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
+                .thenAnswer(invocation -> {
+                    TransactionCallback<?> callback = invocation.getArgument(0);
+                    return callback.doInTransaction(null);
+                });
+
+        TelemetryResponse response = service.persist(commandWithExternalId);
+
+        assertEquals(existing.id(), response.id());
+        verify(transactionTemplate, times(2)).execute(any(TransactionCallback.class));
+    }
+
+    // ---------------------------------------------------------------------
+    // 2c. persist — stops after bounded retries when race never resolves
+    // ---------------------------------------------------------------------
+    @Test
+    void persistWithExternalId_persistentConflict_shouldFailAfterMaxAttempts() {
+        when(telemetryRepository.findByExternalTelemetryId("ext-tel-001"))
+                .thenReturn(Optional.empty());
+        when(transactionTemplate.execute(any(TransactionCallback.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"));
+
+        assertThrows(IllegalStateException.class, () -> service.persist(commandWithExternalId));
+
+        verify(transactionTemplate, times(5)).execute(any(TransactionCallback.class));
     }
 
     // ---------------------------------------------------------------------

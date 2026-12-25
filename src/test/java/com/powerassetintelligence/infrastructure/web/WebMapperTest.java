@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.powerassetintelligence.application.dto.AssetCreateCommand;
 import com.powerassetintelligence.application.dto.AssetUpdateCommand;
 import com.powerassetintelligence.application.dto.TelemetryCreateCommand;
+import com.powerassetintelligence.application.exception.InvalidPageRequestException;
 import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.domain.model.AssetCriticality;
 import com.powerassetintelligence.domain.model.AssetStatus;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -200,7 +202,8 @@ class WebMapperTest {
                 .and(Sort.by(Sort.Direction.ASC, "assetId"));
         Pageable pageable = org.springframework.data.domain.PageRequest.of(2, 50, sort);
 
-        PageRequest result = WebPageMapper.toPageRequest(pageable);
+        PageRequest result = WebPageMapper.toPageRequest(
+                pageable, Set.of("timestamp", "assetId"));
 
         assertEquals(2, result.page());
         assertEquals(50, result.size());
@@ -215,11 +218,66 @@ class WebMapperTest {
     // 8. toPageRequest — handles null
     @Test
     void WebPageMapper_toPageRequest_shouldHandleNull() {
-        PageRequest result = WebPageMapper.toPageRequest(null);
+        PageRequest result = WebPageMapper.toPageRequest(null, Set.of("timestamp"));
 
         assertEquals(0, result.page());
         assertEquals(20, result.size());
         assertTrue(result.sort().isEmpty());
+    }
+
+    // 8a. toPageRequest — rejects size above MAX_SIZE
+    @Test
+    void WebPageMapper_toPageRequest_shouldRejectSizeAboveMax() {
+        Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 201);
+
+        assertThrows(InvalidPageRequestException.class,
+                () -> WebPageMapper.toPageRequest(pageable, Set.of("name")));
+    }
+
+    // 8b. toPageRequest — rejects unsupported sort field
+    @Test
+    void WebPageMapper_toPageRequest_shouldRejectUnsupportedSortField() {
+        Pageable pageable = org.springframework.data.domain.PageRequest.of(
+                0, 20, Sort.by("bad"));
+
+        InvalidPageRequestException exception = assertThrows(
+                InvalidPageRequestException.class,
+                () -> WebPageMapper.toPageRequest(pageable, Set.of("name")));
+
+        assertTrue(exception.getMessage().contains("bad"));
+    }
+
+    // 8c. toPageRequest — accepts size at maximum boundary
+    @Test
+    void WebPageMapper_toPageRequest_shouldAcceptMaxSize() {
+        Pageable pageable = org.springframework.data.domain.PageRequest.of(
+                0, PageRequest.MAX_SIZE, Sort.by("name"));
+
+        PageRequest result = WebPageMapper.toPageRequest(pageable, Set.of("name"));
+
+        assertEquals(PageRequest.MAX_SIZE, result.size());
+    }
+
+    // 8d. PageRequest.of — rejects invalid page and size
+    @Test
+    void PageRequest_of_shouldValidatePageAndSize() {
+        assertThrows(InvalidPageRequestException.class,
+                () -> PageRequest.of(-1, 20, List.of()));
+        assertThrows(InvalidPageRequestException.class,
+                () -> PageRequest.of(0, 0, List.of()));
+        assertThrows(InvalidPageRequestException.class,
+                () -> PageRequest.of(0, PageRequest.MAX_SIZE + 1, List.of()));
+    }
+
+    // 8e. PageRequest.of — rejects blank sort field and null direction
+    @Test
+    void PageRequest_of_shouldValidateSortOrders() {
+        assertThrows(InvalidPageRequestException.class,
+                () -> PageRequest.of(0, 20, List.of(
+                        new PageRequest.SortOrder(" ", PageRequest.SortOrder.Direction.ASC))));
+        assertThrows(InvalidPageRequestException.class,
+                () -> PageRequest.of(0, 20, List.of(
+                        new PageRequest.SortOrder("name", null))));
     }
 
     // 9. toPageResult — maps Page content

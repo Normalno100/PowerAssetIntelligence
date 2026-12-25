@@ -19,14 +19,20 @@ import java.util.Optional;
  *
  * <pre>
  * Example:
- *   latestTemperature = 85°C
- *   temperatureTrend   = +1.5°C/hour
- *   → HIGH risk (rapidly rising, already in danger zone)
+ *   latestTemperature = 72°C
+ *   temperatureTrend   = +2.5°C/hour
+ *   → HIGH risk (rapidly rising at moderately elevated temperature)
  *
  *   latestTemperature = 85°C
  *   temperatureTrend   = +0.05°C/hour
  *   → no trigger (stable, already covered by SustainedHighTemperatureRiskRule)
  * </pre>
+ *
+ * <p>
+ * Severity thresholds are monotonic: both the minimum trend and the minimum
+ * latest temperature are non-increasing as severity decreases, so a higher
+ * trend and/or higher temperature can never lower the assigned severity.
+ * </p>
  */
 public class TemperatureTrendRiskRule implements RiskRule {
 
@@ -39,6 +45,8 @@ public class TemperatureTrendRiskRule implements RiskRule {
     /**
      * Severity levels for rapid temperature rise.
      * Each level requires both a minimum trend AND a minimum latest temperature.
+     * Thresholds are ordered from highest to lowest severity and are monotonic:
+     * both minimums are non-increasing as severity decreases.
      */
     private static final Level[] SEVERITY_LEVELS = {
             new Level(
@@ -51,7 +59,7 @@ public class TemperatureTrendRiskRule implements RiskRule {
             ),
             new Level(
                     BigDecimal.valueOf(2.0),  // trend ≥ 2.0 °C/hour
-                    BigDecimal.valueOf(75),    // latest ≥ 75 °C
+                    BigDecimal.valueOf(65),    // latest ≥ 65 °C
                     RiskFactorSeverity.HIGH,
                     "HIGH_TEMPERATURE_TREND",
                     "Temperature is rising rapidly: %s °C/hour (latest=%s °C)",
@@ -59,7 +67,7 @@ public class TemperatureTrendRiskRule implements RiskRule {
             ),
             new Level(
                     BigDecimal.valueOf(1.0),  // trend ≥ 1.0 °C/hour
-                    BigDecimal.valueOf(80),    // latest ≥ 80 °C
+                    BigDecimal.valueOf(60),    // latest ≥ 60 °C
                     RiskFactorSeverity.MEDIUM,
                     "ELEVATED_TEMPERATURE_TREND",
                     "Temperature trend is increasing: %s °C/hour (latest=%s °C)",

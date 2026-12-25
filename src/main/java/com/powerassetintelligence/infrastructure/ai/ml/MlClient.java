@@ -5,18 +5,22 @@ import com.powerassetintelligence.domain.model.RiskFactor;
 import com.powerassetintelligence.domain.model.RiskFactorSeverity;
 import com.powerassetintelligence.domain.model.RiskFeatures;
 import com.powerassetintelligence.domain.model.RiskLevel;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
+import io.netty.channel.ChannelOption;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ClientHttpConnector;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
-import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 
 /**
  * HTTP client for the ML prediction service.
@@ -27,7 +31,7 @@ import reactor.core.publisher.Mono;
  * <p>
  * Protected by Resilience4j:
  * <ul>
- *   <li>timeout via Spring timeout config</li>
+ *   <li>connect/response timeouts configured on the underlying HTTP client</li>
  *   <li>circuit breaker (50 % failure threshold, 10 s open window)</li>
  *   <li>one retry on failure</li>
  * </ul>
@@ -41,11 +45,41 @@ public class MlClient {
     private static final Logger log = LoggerFactory.getLogger(MlClient.class);
 
     private final WebClient webClient;
+    private final Duration timeout;
 
-    public MlClient(@Value("${app.ml.base-url:http://ml-service:8000}") String baseUrl) {
+    @Autowired
+    public MlClient(@Value("${app.ml.base-url:http://ml-service:8000}") String baseUrl,
+                    @Value("${app.ml.api-key:}") String apiKey,
+                    @Value("${app.ml.timeout-ms:3000}") int timeoutMs) {
+        this(baseUrl, apiKey, timeoutMs, createConnector(requirePositive(timeoutMs)));
+    }
+
+    MlClient(String baseUrl, String apiKey, int timeoutMs, ClientHttpConnector connector) {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException("app.ml.api-key must be configured");
+        }
+        requirePositive(timeoutMs);
+
         this.webClient = WebClient.builder()
                 .baseUrl(baseUrl)
+                .defaultHeader("X-API-Key", apiKey)
+                .clientConnector(connector)
                 .build();
+        this.timeout = Duration.ofMillis(timeoutMs);
+    }
+
+    private static ClientHttpConnector createConnector(int timeoutMs) {
+        HttpClient httpClient = HttpClient.create()
+                .responseTimeout(Duration.ofMillis(timeoutMs))
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, timeoutMs);
+        return new ReactorClientHttpConnector(httpClient);
+    }
+
+    private static int requirePositive(int timeoutMs) {
+        if (timeoutMs <= 0) {
+            throw new IllegalStateException("app.ml.timeout-ms must be positive");
+        }
+        return timeoutMs;
     }
 
     /**
@@ -77,6 +111,7 @@ public class MlClient {
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(MlPredictResponse.class)
+                .timeout(timeout)
                 .block();
 
         return toScoringResult(response);
@@ -109,7 +144,7 @@ public class MlClient {
                 BigDecimal.valueOf(resp.risk_score()),
                 level,
                 List.of(factor),
-                null // scoringSource is set by MlScoringService
+                ScoringSource.ML
         );
     }
 

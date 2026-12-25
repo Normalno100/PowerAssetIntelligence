@@ -12,6 +12,7 @@ import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
 import com.powerassetintelligence.application.exception.BusinessValidationException;
 import com.powerassetintelligence.application.exception.ResourceNotFoundException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -45,8 +46,12 @@ public class MaintenanceService
             throw new BusinessValidationException("Repair date cannot be before asset installation date");
         }
 
-        asset.startMaintenance();
-        assetRepositoryPort.save(asset);
+        // Historical maintenance records (recorded for a past date) must not
+        // change the current asset status; only today's record starts maintenance.
+        if (!command.repairDate().isBefore(LocalDate.now())) {
+            asset.startMaintenance();
+            assetRepositoryPort.save(asset);
+        }
 
         MaintenanceRecord record = new MaintenanceRecord(
                 UUID.randomUUID(),

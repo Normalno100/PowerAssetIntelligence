@@ -8,6 +8,7 @@ import com.powerassetintelligence.domain.model.RiskFeatures;
 import com.powerassetintelligence.domain.model.RiskFactor;
 import com.powerassetintelligence.domain.model.RiskFactorSeverity;
 import com.powerassetintelligence.domain.model.RiskLevel;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -29,8 +30,8 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests for {@link MlScoringService} covering:
  * <ul>
- *   <li>ML success — scoringSource = "ML"</li>
- *   <li>ML failure (timeout, 500, CB open) — scoringSource = "FALLBACK"</li>
+ *   <li>ML success — scoringSource = ScoringSource.ML</li>
+ *   <li>ML failure (timeout, 500, CB open) — scoringSource = ScoringSource.ML_FALLBACK</li>
  *   <li>Rule engine is never called when ML succeeds</li>
  *   <li>Rule engine is called exactly once when ML fails</li>
  * </ul>
@@ -84,7 +85,7 @@ class MlScoringServiceTest {
                     BigDecimal.valueOf(75),
                     RiskLevel.HIGH,
                     List.of(RiskFactor.of("ml_prob", RiskFactorSeverity.HIGH, "ML probability", BigDecimal.valueOf(0.8))),
-                    "ML"
+                    ScoringSource.ML
             );
 
             when(mlClient.predict(testFeatures)).thenReturn(mlResult);
@@ -93,7 +94,7 @@ class MlScoringServiceTest {
 
             assertThat(result.riskScore()).isEqualTo(BigDecimal.valueOf(75));
             assertThat(result.riskLevel()).isEqualTo(RiskLevel.HIGH);
-            assertThat(result.scoringSource()).isEqualTo("ML");
+            assertThat(result.scoringSource()).isEqualTo(ScoringSource.ML);
             // Rule engine should NOT be called
             verify(ruleEngine, never()).score(any());
         }
@@ -121,7 +122,7 @@ class MlScoringServiceTest {
 
             assertThat(result.riskScore()).isEqualTo(BigDecimal.valueOf(60));
             assertThat(result.riskLevel()).isEqualTo(RiskLevel.HIGH);
-            assertThat(result.scoringSource()).isEqualTo("FALLBACK");
+            assertThat(result.scoringSource()).isEqualTo(ScoringSource.ML_FALLBACK);
             // Rule engine should be called once
             verify(ruleEngine).score(testFeatures);
         }
@@ -148,7 +149,7 @@ class MlScoringServiceTest {
 
             RiskScoringResult result = service.score(testFeatures);
 
-            assertThat(result.scoringSource()).isEqualTo("FALLBACK");
+            assertThat(result.scoringSource()).isEqualTo(ScoringSource.ML_FALLBACK);
             assertThat(result.riskScore()).isEqualTo(BigDecimal.valueOf(45));
         }
 
@@ -170,7 +171,7 @@ class MlScoringServiceTest {
 
             RiskScoringResult result = service.score(testFeatures);
 
-            assertThat(result.scoringSource()).isEqualTo("FALLBACK");
+            assertThat(result.scoringSource()).isEqualTo(ScoringSource.ML_FALLBACK);
             assertThat(result.riskLevel()).isEqualTo(RiskLevel.LOW);
         }
 

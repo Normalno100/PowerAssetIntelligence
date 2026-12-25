@@ -4,6 +4,7 @@ import com.powerassetintelligence.application.dto.RiskScoringResult;
 import com.powerassetintelligence.core.ai.CoreRiskScoringPort;
 import com.powerassetintelligence.core.ai.RuleBasedRiskEngine;
 import com.powerassetintelligence.domain.model.RiskFeatures;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -16,8 +17,8 @@ import org.springframework.stereotype.Component;
  * {@code modelVersion} field on the returned {@link RiskScoringResult} (via
  * {@code scoringSource}) indicates which path was taken:
  * <ul>
- *   <li>{@code "ML"} — ML result</li>
- *   <li>{@code "FALLBACK"} — rule-based fallback</li>
+ *   <li>{@link ScoringSource#ML} — ML result</li>
+ *   <li>{@link ScoringSource#ML_FALLBACK} — rule-based fallback</li>
  * </ul>
  *
  * <p>
@@ -30,9 +31,6 @@ import org.springframework.stereotype.Component;
 public class MlScoringService implements CoreRiskScoringPort {
 
     private static final Logger log = LoggerFactory.getLogger(MlScoringService.class);
-
-    private static final String SCORING_SOURCE_ML = "ML";
-    private static final String SCORING_SOURCE_FALLBACK = "FALLBACK";
 
     private final MlClient mlClient;
     private final CoreRiskScoringPort ruleEngine;
@@ -51,7 +49,7 @@ public class MlScoringService implements CoreRiskScoringPort {
                     mlResult.riskScore(),
                     mlResult.riskLevel(),
                     mlResult.riskFactors(),
-                    SCORING_SOURCE_ML);
+                    ScoringSource.ML);
         } catch (MlServiceUnavailableException e) {
             log.warn("ML scoring failed for asset {}, falling back to rule-based engine: {}",
                     features.assetId(), e.getMessage());
@@ -60,7 +58,7 @@ public class MlScoringService implements CoreRiskScoringPort {
                     fallbackResult.riskScore(),
                     fallbackResult.riskLevel(),
                     fallbackResult.riskFactors(),
-                    SCORING_SOURCE_FALLBACK);
+                    ScoringSource.ML_FALLBACK);
         }
     }
 }

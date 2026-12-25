@@ -8,6 +8,7 @@ import com.powerassetintelligence.application.port.in.GetTelemetryByAssetUseCase
 import com.powerassetintelligence.application.port.out.PageResult;
 import com.powerassetintelligence.infrastructure.web.dto.TelemetryCreateRequest;
 import jakarta.validation.Valid;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -22,6 +23,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1")
 public class TelemetryController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "timestamp",
+            "temperatureCelsius",
+            "loadPercent",
+            "voltageKv",
+            "currentAmpere",
+            "vibrationMmSec",
+            "overheatingCount",
+            "sourceSensorId",
+            "externalTelemetryId",
+            "createdAt"
+    );
 
     private final IngestTelemetryUseCase ingestTelemetryUseCase;
     private final GetTelemetryByAssetUseCase getTelemetryByAssetUseCase;
@@ -58,7 +73,7 @@ public class TelemetryController {
             @PathVariable UUID assetId,
             @PageableDefault(size = 100, sort = "timestamp") Pageable pageable
     ) {
-        var pageRequest = WebPageMapper.toPageRequest(pageable);
+        var pageRequest = WebPageMapper.toPageRequest(pageable, ALLOWED_SORT_FIELDS);
         var result = getTelemetryByAssetUseCase.findByAsset(assetId, pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }

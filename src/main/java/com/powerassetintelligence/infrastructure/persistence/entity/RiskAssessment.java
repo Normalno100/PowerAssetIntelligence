@@ -3,6 +3,7 @@ package com.powerassetintelligence.infrastructure.persistence.entity;
 import com.powerassetintelligence.domain.model.RiskAssessmentSnapshot;
 import com.powerassetintelligence.domain.model.RiskFactor;
 import com.powerassetintelligence.domain.model.RiskLevel;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import com.powerassetintelligence.infrastructure.persistence.converter.RiskAssessmentSnapshotConverter;
 import com.powerassetintelligence.infrastructure.persistence.converter.RiskFactorConverter;
 import jakarta.persistence.CollectionTable;
@@ -75,8 +76,9 @@ public class RiskAssessment {
     @Convert(converter = RiskAssessmentSnapshotConverter.class)
     private RiskAssessmentSnapshot snapshot;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "scoring_source", length = 32)
-    private String scoringSource;
+    private ScoringSource scoringSource;
 
     protected RiskAssessment() {
     }
@@ -129,7 +131,7 @@ public class RiskAssessment {
             String explanation,
             Instant createdAt,
             RiskAssessmentSnapshot snapshot,
-            String scoringSource
+            ScoringSource scoringSource
     ) {
         this.id = id;
         this.asset = asset;
@@ -194,7 +196,7 @@ public class RiskAssessment {
         return snapshot;
     }
 
-    public String getScoringSource() {
+    public ScoringSource getScoringSource() {
         return scoringSource;
     }
 }

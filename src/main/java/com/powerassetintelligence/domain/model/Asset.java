@@ -2,7 +2,6 @@ package com.powerassetintelligence.domain.model;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -32,16 +31,34 @@ public class Asset {
     public Asset(UUID id, AssetType type, String name, LocalDate installationDate, AssetStatus status, String location,
             String manufacturer, AssetCriticality criticality, Integer expectedServiceLifeYears,
             Map<String, String> technicalParameters, long version, Instant createdAt, Instant updatedAt) {
+        if (id == null) {
+            throw new IllegalArgumentException("Asset id must not be null");
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Asset type must not be null");
+        }
+        validateName(name);
+        validateInstallationDate(installationDate);
+        if (status == null) {
+            throw new IllegalArgumentException("Status must not be null");
+        }
+        validateRequiredText(location, "Location");
+        validateRequiredText(manufacturer, "Manufacturer");
+        if (criticality == null) {
+            throw new IllegalArgumentException("Criticality must not be null");
+        }
+        validateServiceLifeYears(expectedServiceLifeYears);
+
         this.id = id;
         this.type = type;
-        this.name = name;
+        this.name = name.trim();
         this.installationDate = installationDate;
         this.status = status;
-        this.location = location;
-        this.manufacturer = manufacturer;
+        this.location = location.trim();
+        this.manufacturer = manufacturer.trim();
         this.criticality = criticality;
         this.expectedServiceLifeYears = expectedServiceLifeYears;
-        this.technicalParameters = new HashMap<>(technicalParameters == null ? Map.of() : technicalParameters);
+        this.technicalParameters = technicalParameters == null ? Map.of() : Map.copyOf(technicalParameters);
         this.version = version;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -55,12 +72,13 @@ public class Asset {
 
     /**
      * Transitions the asset to UNDER_MAINTENANCE status.
-     * No-op if the asset is already DECOMMISSIONED.
+     * No-op if the asset is already UNDER_MAINTENANCE or DECOMMISSIONED.
      */
     public void startMaintenance() {
-        if (this.status != AssetStatus.DECOMMISSIONED) {
-            this.status = AssetStatus.UNDER_MAINTENANCE;
+        if (this.status == AssetStatus.UNDER_MAINTENANCE || this.status == AssetStatus.DECOMMISSIONED) {
+            return;
         }
+        transitionTo(AssetStatus.UNDER_MAINTENANCE);
     }
 
     /**
@@ -68,15 +86,17 @@ public class Asset {
      * No-op if the asset is already DECOMMISSIONED.
      */
     public void decommission() {
-        if (this.status != AssetStatus.DECOMMISSIONED) {
-            this.status = AssetStatus.DECOMMISSIONED;
+        if (this.status == AssetStatus.DECOMMISSIONED) {
+            return;
         }
+        transitionTo(AssetStatus.DECOMMISSIONED);
     }
 
     /**
      * Partial update of mutable fields. Type is immutable after creation.
      * Null values are skipped (partial update). Validates domain invariants:
-     * name not blank, serviceLife > 0, and valid status transitions.
+     * name not blank, installation date not in the future, serviceLife > 0,
+     * and valid status transitions.
      */
     public void updateFields(String name,
                              LocalDate installationDate,
@@ -86,9 +106,25 @@ public class Asset {
                              AssetCriticality criticality,
                              Integer expectedServiceLifeYears,
                              Map<String, String> technicalParameters) {
-        if (name != null && name.isBlank()) {
-            throw new IllegalArgumentException("Asset name must not be blank");
+        if (name != null) {
+            validateName(name);
         }
+        if (installationDate != null) {
+            validateInstallationDate(installationDate);
+        }
+        if (status != null) {
+            validateStatusTransition(this.status, status);
+        }
+        if (location != null) {
+            validateRequiredText(location, "Location");
+        }
+        if (manufacturer != null) {
+            validateRequiredText(manufacturer, "Manufacturer");
+        }
+        if (expectedServiceLifeYears != null) {
+            validateServiceLifeYears(expectedServiceLifeYears);
+        }
+
         if (name != null) {
             this.name = name.trim();
         }
@@ -96,7 +132,7 @@ public class Asset {
             this.installationDate = installationDate;
         }
         if (status != null) {
-            updateStatus(status);
+            transitionTo(status);
         }
         if (location != null) {
             this.location = location.trim();
@@ -108,13 +144,10 @@ public class Asset {
             this.criticality = criticality;
         }
         if (expectedServiceLifeYears != null) {
-            if (expectedServiceLifeYears <= 0) {
-                throw new IllegalArgumentException("expectedServiceLifeYears must be greater than 0");
-            }
             this.expectedServiceLifeYears = expectedServiceLifeYears;
         }
         if (technicalParameters != null) {
-            this.technicalParameters = new HashMap<>(technicalParameters);
+            this.technicalParameters = Map.copyOf(technicalParameters);
         }
     }
 
@@ -129,19 +162,39 @@ public class Asset {
 
     // ---- Private helpers for domain invariants ----
 
-    private void updateName(String name) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Asset name must not be blank");
-        }
-        this.name = name;
-    }
-
-    private void updateStatus(AssetStatus newStatus) {
+    private void transitionTo(AssetStatus newStatus) {
         if (newStatus == null) {
             throw new IllegalArgumentException("Status must not be null");
         }
         validateStatusTransition(this.status, newStatus);
         this.status = newStatus;
+    }
+
+    private static void validateName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Asset name must not be blank");
+        }
+    }
+
+    private static void validateRequiredText(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(fieldName + " must not be blank");
+        }
+    }
+
+    private static void validateInstallationDate(LocalDate installationDate) {
+        if (installationDate == null) {
+            throw new IllegalArgumentException("Installation date must not be null");
+        }
+        if (installationDate.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Installation date must not be in the future");
+        }
+    }
+
+    private static void validateServiceLifeYears(Integer expectedServiceLifeYears) {
+        if (expectedServiceLifeYears == null || expectedServiceLifeYears <= 0) {
+            throw new IllegalArgumentException("expectedServiceLifeYears must be greater than 0");
+        }
     }
 
     private void validateStatusTransition(AssetStatus from, AssetStatus to) {
@@ -171,21 +224,5 @@ public class Asset {
             throw new IllegalStateException(
                     "Invalid status transition: " + from + " -> " + to);
         }
-    }
-
-    // ---- Private setters (for potential reflection-based hydration) ----
-
-    private void setType(AssetType type) { this.type = type; }
-    private void setName(String name) { this.name = name; }
-    private void setInstallationDate(LocalDate installationDate) { this.installationDate = installationDate; }
-    private void setStatus(AssetStatus status) { this.status = status; }
-    private void setLocation(String location) { this.location = location; }
-    private void setManufacturer(String manufacturer) { this.manufacturer = manufacturer; }
-    private void setCriticality(AssetCriticality criticality) { this.criticality = criticality; }
-    private void setExpectedServiceLifeYears(Integer expectedServiceLifeYears) {
-        this.expectedServiceLifeYears = expectedServiceLifeYears;
-    }
-    private void setTechnicalParameters(Map<String, String> technicalParameters) {
-        this.technicalParameters = new HashMap<>(technicalParameters == null ? Map.of() : technicalParameters);
     }
 }

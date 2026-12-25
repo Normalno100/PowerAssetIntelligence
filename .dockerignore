@@ -70,6 +70,21 @@ env/
 dist/
 build/
 *.so
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+
+# ── Other modules (built from their own contexts: ./frontend, ./ml-service) ──
+frontend/
+ml-service/
+
+# ── Local agent/IDE metadata ──
+.gigacode/
 
 # ── Node.js / Frontend ──
 node_modules

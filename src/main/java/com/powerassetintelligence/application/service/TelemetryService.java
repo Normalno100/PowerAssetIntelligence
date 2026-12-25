@@ -15,18 +15,21 @@ import com.powerassetintelligence.domain.model.Asset;
 import com.powerassetintelligence.domain.model.TelemetryRecord;
 import com.powerassetintelligence.application.exception.BusinessValidationException;
 import com.powerassetintelligence.application.exception.ResourceNotFoundException;
-import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@Transactional(readOnly = true)
 public class TelemetryService
         implements IngestTelemetryUseCase,
                    GetTelemetryByAssetUseCase {
+
+    /** Number of attempts to resolve a concurrent insert race (unique externalTelemetryId). */
+    private static final int MAX_PERSIST_ATTEMPTS = 5;
+    /** Base backoff between retries, multiplied by the attempt number. */
+    private static final long RETRY_BACKOFF_MS = 50L;
 
     private final AssetRepositoryPort assetRepository;
     private final TelemetryRepositoryPort telemetryRecordRepository;
@@ -61,10 +64,13 @@ public class TelemetryService
      * Semantics: "event accepted for asynchronous processing"
      * Returns 202 Accepted upon successful publication.
      *
+     * Publishing to Kafka is not a database operation, so it runs without
+     * a surrounding transaction: an external broker call must not hold or
+     * depend on a database transaction.
+     *
      * @param command the telemetry command from the HTTP request
      * @return acceptance response with event metadata
      */
-    @Transactional
     public TelemetryAcceptedResponse ingest(TelemetryCreateCommand command) {
         return telemetryEventPublisher.publish(command);
     }
@@ -88,8 +94,8 @@ public class TelemetryService
         if (request.externalTelemetryId() != null) {
             return persistWithRetry(request);
         }
-        // No externalTelemetryId — no idempotency needed, just persist directly
-        return persistNewRecord(request);
+        // No externalTelemetryId — no idempotency needed, just persist in a write transaction.
+        return transactionTemplate.execute(status -> persistNewRecord(request));
     }
 
     /**
@@ -97,29 +103,37 @@ public class TelemetryService
      * Each retry uses TransactionTemplate to guarantee a FRESH transaction,
      * avoiding the "rollbackOnly" problem where a failed INSERT marks the transaction
      * for rollback, making subsequent lookups in the same transaction silently fail.
+     *
+     * Only a unique-constraint violation ({@link DataIntegrityViolationException}) is
+     * retryable; validation errors and missing assets must fail immediately.
      */
     public TelemetryResponse persistWithRetry(TelemetryCreateCommand request) {
-        for (int attempt = 0; attempt < 20; attempt++) {
+        for (int attempt = 1; attempt <= MAX_PERSIST_ATTEMPTS; attempt++) {
             try {
                 // Each call to execute() gets a FRESH transaction via TransactionTemplate
                 return transactionTemplate.execute(status -> doPersist(request));
-            } catch (Throwable e) {
-                // Transaction rolled back due to unique constraint violation.
-                // Retry in a fresh transaction.
-                if (attempt < 19) {
-                    try {
-                        Thread.sleep(200L * (attempt + 1));
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new RuntimeException("Interrupted during TOCTOU retry", ie);
-                    }
-                } else {
-                    throw new RuntimeException(
-                            "Failed to persist telemetry after 20 retries: " + e.getMessage(), e);
+            } catch (DataIntegrityViolationException e) {
+                // The winning thread may have committed by now — re-check before giving up.
+                if (attempt == MAX_PERSIST_ATTEMPTS) {
+                    return telemetryRecordRepository.findByExternalTelemetryId(request.externalTelemetryId())
+                            .map(this::toResponse)
+                            .orElseThrow(() -> new IllegalStateException(
+                                    "Failed to persist telemetry after " + MAX_PERSIST_ATTEMPTS
+                                            + " attempts: " + e.getMessage(), e));
                 }
+                sleepBeforeRetry(attempt);
             }
         }
-        throw new RuntimeException("Should not reach here");
+        throw new IllegalStateException("Should not reach here");
+    }
+
+    private void sleepBeforeRetry(int attempt) {
+        try {
+            Thread.sleep(RETRY_BACKOFF_MS * attempt);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted during TOCTOU retry", ie);
+        }
     }
 
     /**
@@ -132,50 +146,6 @@ public class TelemetryService
                     .orElseGet(() -> persistNewRecord(request));
         }
         return persistNewRecord(request);
-    }
-
-    /**
-     * Persist with retry for TOCTOU race condition.
-     * When two threads insert the same externalTelemetryId simultaneously,
-     * the losing thread's INSERT fails with DataIntegrityViolationException.
-     * This method retries the whole check-then-act up to 20 times with
-     * exponential backoff to allow the winning thread to commit.
-     */
-    private TelemetryResponse persistNewRecordWithRetry(TelemetryCreateCommand request) {
-        for (int attempt = 0; attempt < 20; attempt++) {
-            // Re-check: the winning thread may have committed since last attempt.
-            Optional<com.powerassetintelligence.domain.model.TelemetryRecord> existing =
-                    telemetryRecordRepository.findByExternalTelemetryId(request.externalTelemetryId());
-            if (existing.isPresent()) {
-                return toResponse(existing.get());
-            }
-
-            try {
-                return persistNewRecord(request);
-            } catch (Throwable e) {
-                // Another thread still winning the race — retry after exponential backoff
-                if (attempt < 19) {
-                    try {
-                        Thread.sleep(200L * (attempt + 1));
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new RuntimeException("Interrupted during TOCTOU retry", ie);
-                    }
-                } else {
-                    // Final attempt failed — re-lookup one last time
-                    return telemetryRecordRepository
-                            .findByExternalTelemetryId(request.externalTelemetryId())
-                            .map(this::toResponse)
-                            .orElseThrow(() -> new RuntimeException(
-                                    "Failed to persist telemetry after 20 retries: " + e.getMessage(), e));
-                }
-            }
-        }
-        // Should not reach here
-        return telemetryRecordRepository
-                .findByExternalTelemetryId(request.externalTelemetryId())
-                .map(this::toResponse)
-                .orElseThrow();
     }
 
     private TelemetryResponse persistNewRecord(TelemetryCreateCommand request) {
@@ -203,6 +173,7 @@ public class TelemetryService
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PageResult<TelemetryResponse> findByAsset(UUID assetId, PageRequest pageRequest) {
         assetRepository.findById(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));
@@ -212,6 +183,7 @@ public class TelemetryService
     }
 
     @Override
+    @Transactional(readOnly = true)
     public TelemetryResponse getLatest(UUID assetId) {
         assetRepository.findById(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Asset not found: " + assetId));

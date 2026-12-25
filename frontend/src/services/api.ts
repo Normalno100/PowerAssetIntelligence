@@ -37,11 +37,12 @@ async function parseError(response: Response): Promise<ApiError> {
     // not JSON — keep undefined
   }
 
-  const error = new Error(detail ?? response.statusText) as ApiError;
+  const message = detail || response.statusText || `Request failed with status ${response.status}`;
+  const error = new Error(message) as ApiError;
   error.status = response.status;
   error.name = 'ApiError';
   if (detail) {
-    error.message = detail;
+    error.detail = detail;
   }
   return error;
 }
@@ -58,15 +59,6 @@ function isNetworkError(error: unknown): boolean {
   return (
     name === 'AbortError' ||
     name === 'TypeError' // fetch network failure
-  );
-}
-
-/** Type guard: is this a typed ApiError from our handler? */
-function isApiError(error: unknown): error is ApiError {
-  return (
-    error instanceof Error &&
-    'status' in error &&
-    typeof (error as ApiError).status === 'number'
   );
 }
 
@@ -90,11 +82,11 @@ function sleep(delay: number, signal?: AbortSignal): Promise<void> {
 // Core: fetchWithTimeout + retry
 // ---------------------------------------------------------------------------
 
-async function fetchWithRetry(
+/** One fetch attempt with its own timeout and external-abort chaining. */
+async function fetchOnce(
   url: string,
   options: RequestInit,
   signal?: AbortSignal,
-  attempt: number = 0,
 ): Promise<Response> {
   const controller = new AbortController();
 
@@ -108,14 +100,34 @@ async function fetchWithRetry(
   );
 
   try {
-    const response = await fetch(url, {
+    return await fetch(url, {
       ...options,
       signal: controller.signal,
     });
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function fetchWithRetry(
+  url: string,
+  options: RequestInit,
+  signal?: AbortSignal,
+  attempt: number = 0,
+): Promise<Response> {
+  try {
+    const response = await fetchOnce(url, options, signal);
+
+    // HTTP 5xx: fetch resolves with an error Response, so retry here.
+    if (!response.ok && isRetryableStatus(response.status) && attempt < MAX_RETRIES) {
+      await response.body?.cancel().catch(() => undefined);
+      await sleep(RETRY_BASE_DELAY_MS * 2 ** attempt, signal);
+      return fetchWithRetry(url, options, signal, attempt + 1);
+    }
+
     return response;
   } catch (error: unknown) {
-    clearTimeout(timeoutId);
-
     // Propagate abort from external signal immediately
     if (signal?.aborted) throw error;
 
@@ -124,21 +136,14 @@ async function fetchWithRetry(
       throw error;
     }
 
-    // Retryable?
-    const canRetry =
-      attempt < MAX_RETRIES &&
-      (isNetworkError(error) || (isApiError(error) && isRetryableStatus(error.status)));
-
+    // Network failures are retryable
+    const canRetry = attempt < MAX_RETRIES && isNetworkError(error);
     if (canRetry) {
-      const delay = RETRY_BASE_DELAY_MS * 2 ** attempt;
-      await sleep(delay, signal);
+      await sleep(RETRY_BASE_DELAY_MS * 2 ** attempt, signal);
       return fetchWithRetry(url, options, signal, attempt + 1);
     }
 
     throw error;
-  } finally {
-    clearTimeout(timeoutId);
-    signal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -147,16 +152,18 @@ async function fetchWithRetry(
 // ---------------------------------------------------------------------------
 
 async function handleResponse(response: Response): Promise<void> {
-  if (!response.ok) {
-    if (response.status === 401) {
-      clearToken();
-      window.location.href = '/login';
-      return;
-    }
+  if (response.ok) return;
 
-    const error = await parseError(response);
-    throw error;
+  const error = await parseError(response);
+
+  if (response.status === 401) {
+    clearToken();
+    if (window.location.pathname !== '/login') {
+      window.location.href = '/login';
+    }
   }
+
+  throw error;
 }
 
 // ---------------------------------------------------------------------------

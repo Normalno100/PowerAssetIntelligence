@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useState } from 'react';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ErrorFallback } from './ui/ErrorFallback';
@@ -21,8 +22,6 @@ function ClickBombComponent() {
   }
   return <button onClick={() => setCrash(true)}>Сделать плохо</button>;
 }
-
-import { useState } from 'react';
 
 // --- ErrorFallback ---
 
@@ -50,7 +49,7 @@ describe('ErrorFallback', () => {
     render(<ErrorFallback error={error} resetError={vi.fn()} />);
     // details изначально свёрнут
     const details = screen.getByRole('group');
-    expect(details).not.toContainHTML('<summary open');
+    expect(details).not.toHaveAttribute('open');
 
     fireEvent.click(screen.getByText('Показать детали'));
     // после клика stack должен быть виден

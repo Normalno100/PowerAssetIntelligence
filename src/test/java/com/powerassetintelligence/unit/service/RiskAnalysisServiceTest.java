@@ -24,6 +24,7 @@ import com.powerassetintelligence.domain.model.AssetCriticality;
 import com.powerassetintelligence.domain.model.AssetStatus;
 import com.powerassetintelligence.domain.model.AssetType;
 import com.powerassetintelligence.domain.model.RiskAssessment;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -35,6 +36,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -215,6 +218,67 @@ class RiskAnalysisServiceTest {
         assertEquals("Critical risk explanation", captured.explanation());
         assertEquals(testAssetId, captured.assetId());
         assertNotNull(captured.assessedAt());
+    }
+
+    @ParameterizedTest
+    @EnumSource(ScoringSource.class)
+    void assessShouldMapScoringSourceFromScoringResult(ScoringSource scoringSource) {
+        RiskScoringResult scoreResult = new RiskScoringResult(
+                BigDecimal.valueOf(55.0),
+                com.powerassetintelligence.domain.model.RiskLevel.MEDIUM,
+                List.of(),
+                scoringSource
+        );
+        RiskExplanationResult explanationResult = new RiskExplanationResult(
+                List.of("Check asset"),
+                "Explanation",
+                "rules-2026.05"
+        );
+        Asset asset = createAsset(testAssetId);
+        RiskFeatures features = createFeatures(testAssetId);
+        RiskAssessmentSnapshot snapshot = RiskAssessmentSnapshot.from(features);
+
+        when(assetRepository.findById(testAssetId)).thenReturn(java.util.Optional.of(asset));
+        when(riskFeaturesExtractor.extractWithSnapshot(asset))
+                .thenReturn(new RiskFeaturesExtractor.ExtractResult(features, snapshot));
+        when(riskEngine.score(features)).thenReturn(scoreResult);
+        when(riskExplanationService.explain(scoreResult, features)).thenReturn(explanationResult);
+        when(riskAssessmentRepository.save(assessmentCaptor.capture())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        RiskAssessmentDetailsResponse response = service.assess(testAssetId);
+
+        assertEquals(scoringSource, assessmentCaptor.getValue().scoringSource());
+        assertEquals(scoringSource, response.assessment().scoringSource());
+    }
+
+    @Test
+    void assessShouldDefaultToRulesWhenScoringSourceIsNull() {
+        RiskScoringResult scoreResult = new RiskScoringResult(
+                BigDecimal.valueOf(55.0),
+                com.powerassetintelligence.domain.model.RiskLevel.MEDIUM,
+                List.of(),
+                null
+        );
+        RiskExplanationResult explanationResult = new RiskExplanationResult(
+                List.of("Check asset"),
+                "Explanation",
+                "rules-2026.05"
+        );
+        Asset asset = createAsset(testAssetId);
+        RiskFeatures features = createFeatures(testAssetId);
+        RiskAssessmentSnapshot snapshot = RiskAssessmentSnapshot.from(features);
+
+        when(assetRepository.findById(testAssetId)).thenReturn(java.util.Optional.of(asset));
+        when(riskFeaturesExtractor.extractWithSnapshot(asset))
+                .thenReturn(new RiskFeaturesExtractor.ExtractResult(features, snapshot));
+        when(riskEngine.score(features)).thenReturn(scoreResult);
+        when(riskExplanationService.explain(scoreResult, features)).thenReturn(explanationResult);
+        when(riskAssessmentRepository.save(assessmentCaptor.capture())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        RiskAssessmentDetailsResponse response = service.assess(testAssetId);
+
+        assertEquals(ScoringSource.RULES, assessmentCaptor.getValue().scoringSource());
+        assertEquals(ScoringSource.RULES, response.assessment().scoringSource());
     }
 
     private Asset createAsset(UUID id) {

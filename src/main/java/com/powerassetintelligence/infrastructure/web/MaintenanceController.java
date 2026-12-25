@@ -7,6 +7,7 @@ import com.powerassetintelligence.application.port.out.PageResult;
 import com.powerassetintelligence.infrastructure.web.dto.MaintenanceCreateRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -21,6 +22,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/assets/{assetId}/maintenance-records")
 public class MaintenanceController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "repairDate",
+            "maintenanceType",
+            "description",
+            "repairCost",
+            "failureCode",
+            "performedBy",
+            "createdAt"
+    );
 
     private final RecordMaintenanceUseCase recordMaintenanceUseCase;
     private final GetMaintenanceByAssetUseCase getMaintenanceByAssetUseCase;
@@ -48,7 +60,7 @@ public class MaintenanceController {
             @PathVariable UUID assetId,
             @PageableDefault(size = 50, sort = "repairDate") Pageable pageable
     ) {
-        var pageRequest = WebPageMapper.toPageRequest(pageable);
+        var pageRequest = WebPageMapper.toPageRequest(pageable, ALLOWED_SORT_FIELDS);
         var result = getMaintenanceByAssetUseCase.findByAsset(assetId, pageRequest);
         return new PageResult<>(result.content().stream().toList(), result.page(), result.size(), result.totalElements(), result.totalPages());
     }

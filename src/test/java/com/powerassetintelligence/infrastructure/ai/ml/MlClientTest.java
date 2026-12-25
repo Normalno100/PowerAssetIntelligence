@@ -1,17 +1,28 @@
 package com.powerassetintelligence.infrastructure.ai.ml;
 
+import com.powerassetintelligence.application.dto.RiskScoringResult;
 import com.powerassetintelligence.domain.model.AssetStatus;
 import com.powerassetintelligence.domain.model.AssetType;
 import com.powerassetintelligence.domain.model.RiskFeatures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ClientHttpConnector;
+import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
+import org.springframework.mock.http.client.reactive.MockClientHttpResponse;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
  * Unit tests for {@link MlClient} using direct method calls
@@ -21,7 +32,7 @@ class MlClientTest {
 
     private static final UUID TEST_ASSET_ID = UUID.randomUUID();
 
-    private final MlClient client = new MlClient("http://ml-service:8000");
+    private final MlClient client = new MlClient("http://ml-service:8000", "test-api-key", 3000);
 
     private RiskFeatures createTestFeatures() {
         return new RiskFeatures(
@@ -99,8 +110,7 @@ class MlClientTest {
                     "HIGH"
             );
 
-            com.powerassetintelligence.application.dto.RiskScoringResult result =
-                    client.toScoringResult(response);
+            RiskScoringResult result = client.toScoringResult(response);
 
             assertThat(result.riskScore()).isEqualTo(BigDecimal.valueOf(82));
             assertThat(result.riskLevel()).isEqualTo(com.powerassetintelligence.domain.model.RiskLevel.HIGH);
@@ -118,8 +128,7 @@ class MlClientTest {
                     null
             );
 
-            com.powerassetintelligence.application.dto.RiskScoringResult result =
-                    client.toScoringResult(response);
+            RiskScoringResult result = client.toScoringResult(response);
 
             assertThat(result.riskLevel()).isEqualTo(com.powerassetintelligence.domain.model.RiskLevel.MEDIUM);
         }
@@ -134,8 +143,7 @@ class MlClientTest {
                     ""
             );
 
-            com.powerassetintelligence.application.dto.RiskScoringResult result =
-                    client.toScoringResult(response);
+            RiskScoringResult result = client.toScoringResult(response);
 
             assertThat(result.riskLevel()).isEqualTo(com.powerassetintelligence.domain.model.RiskLevel.MEDIUM);
         }
@@ -150,11 +158,80 @@ class MlClientTest {
                     "MEDIUM"
             );
 
-            com.powerassetintelligence.application.dto.RiskScoringResult result =
-                    client.toScoringResult(response);
+            RiskScoringResult result = client.toScoringResult(response);
 
             assertThat(result.riskScore()).isEqualTo(BigDecimal.valueOf(50));
             assertThat(result.riskFactors().get(0).contribution().doubleValue()).isCloseTo(0.0, org.assertj.core.data.Percentage.withPercentage(0.001));
+        }
+    }
+
+    @Nested
+    @DisplayName("HTTP transport")
+    class HttpTransportTests {
+
+        private static final String ML_RESPONSE_BODY = "{\"asset_id\":\"" + TEST_ASSET_ID
+                + "\",\"failure_probability\":0.75,\"risk_score\":82,\"risk_level\":\"HIGH\"}";
+
+        @Test
+        @DisplayName("should send X-API-Key header to the ML service")
+        void shouldSendApiKeyHeader() {
+            AtomicReference<String> receivedApiKey = new AtomicReference<>();
+            ClientHttpConnector connector = (method, uri, requestCallback) -> {
+                MockClientHttpRequest request = new MockClientHttpRequest(method, uri);
+                request.setWriteHandler(body -> body.then());
+                return requestCallback.apply(request).then(Mono.fromSupplier(() -> {
+                    receivedApiKey.set(request.getHeaders().getFirst("X-API-Key"));
+                    MockClientHttpResponse response = new MockClientHttpResponse(HttpStatus.OK);
+                    response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+                    response.setBody(ML_RESPONSE_BODY, StandardCharsets.UTF_8);
+                    return response;
+                }));
+            };
+            MlClient httpClient = new MlClient("http://ml-service:8000", "secret-key", 3000, connector);
+
+            RiskScoringResult result = httpClient.predict(createTestFeatures());
+
+            assertThat(receivedApiKey.get()).isEqualTo("secret-key");
+            assertThat(result.riskScore()).isEqualTo(BigDecimal.valueOf(82));
+            assertThat(result.riskLevel()).isEqualTo(com.powerassetintelligence.domain.model.RiskLevel.HIGH);
+        }
+
+        @Test
+        @DisplayName("should fail fast when API key is blank")
+        void shouldFailFastWhenApiKeyIsBlank() {
+            assertThatThrownBy(() -> new MlClient("http://localhost:1", " ", 3000))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("app.ml.api-key");
+        }
+
+        @Test
+        @DisplayName("should fail fast when timeout is not positive")
+        void shouldFailFastWhenTimeoutIsNotPositive() {
+            assertThatThrownBy(() -> new MlClient("http://localhost:1", "key", 0))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("app.ml.timeout-ms");
+        }
+
+        @Test
+        @DisplayName("should abort the call when the ML service does not respond in time")
+        @org.junit.jupiter.api.Timeout(10)
+        void shouldAbortCallOnTimeout() {
+            ClientHttpConnector neverRespondingConnector = (method, uri, requestCallback) -> {
+                MockClientHttpRequest request = new MockClientHttpRequest(method, uri);
+                request.setWriteHandler(body -> body.then());
+                return requestCallback.apply(request).then(Mono.never());
+            };
+            MlClient slowClient = new MlClient("http://ml-service:8000", "secret-key", 300, neverRespondingConnector);
+
+            Throwable thrown = catchThrowable(() -> slowClient.predict(createTestFeatures()));
+
+            Throwable rootCause = thrown;
+            while (rootCause != null && rootCause.getCause() != null) {
+                rootCause = rootCause.getCause();
+            }
+            assertThat(rootCause)
+                    .isInstanceOf(TimeoutException.class)
+                    .hasMessageContaining("300ms");
         }
     }
 }

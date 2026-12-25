@@ -17,7 +17,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -187,36 +186,33 @@ public class RiskFeaturesExtractor {
             List<TelemetryRecord> records,
             java.util.function.Function<TelemetryRecord, BigDecimal> extractor
     ) {
-        Optional<BigDecimal> sum = records.stream()
-                .map(extractor)
-                .filter(Objects::nonNull)
-                .filter(v -> v.compareTo(BigDecimal.ZERO) != 0)
-                .reduce(BigDecimal::add);
-
-        if (sum.isEmpty()) {
+        BigDecimal sum = BigDecimal.ZERO;
+        long count = 0;
+        for (TelemetryRecord record : records) {
+            BigDecimal value = extractor.apply(record);
+            if (value != null) {
+                sum = sum.add(value);
+                count++;
+            }
+        }
+        if (count == 0) {
             return null;
         }
-
-        // Count of non-null, non-zero values
-        long count = records.stream()
-                .map(extractor)
-                .filter(Objects::nonNull)
-                .filter(v -> v.compareTo(BigDecimal.ZERO) != 0)
-                .count();
-
-        return sum.get().divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
+        return sum.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal maxNonNull(
             List<TelemetryRecord> records,
             java.util.function.Function<TelemetryRecord, BigDecimal> extractor
     ) {
-        return records.stream()
-                .map(extractor)
-                .filter(Objects::nonNull)
-                .filter(v -> v.compareTo(BigDecimal.ZERO) != 0)
-                .max(BigDecimal::compareTo)
-                .orElse(null);
+        BigDecimal max = null;
+        for (TelemetryRecord record : records) {
+            BigDecimal value = extractor.apply(record);
+            if (value != null && (max == null || value.compareTo(max) > 0)) {
+                max = value;
+            }
+        }
+        return max;
     }
 
     private long sumNonZeroOverheating(List<TelemetryRecord> records) {

@@ -1,9 +1,10 @@
 package com.powerassetintelligence.infrastructure.web;
 
+import com.powerassetintelligence.application.exception.InvalidPageRequestException;
 import com.powerassetintelligence.application.port.out.PageRequest;
 import com.powerassetintelligence.application.port.out.PageResult;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -11,19 +12,29 @@ import org.springframework.data.domain.Sort;
 public final class WebPageMapper {
     private WebPageMapper() {}
 
-    public static PageRequest toPageRequest(Pageable pageable) {
+    public static PageRequest toPageRequest(Pageable pageable, Set<String> allowedSortFields) {
         if (pageable == null) {
-            return new PageRequest(0, 20, List.of());
+            return PageRequest.of(PageRequest.DEFAULT_PAGE, PageRequest.DEFAULT_SIZE, List.of());
+        }
+        if (allowedSortFields == null) {
+            throw new IllegalArgumentException("allowedSortFields must not be null");
         }
         var sortOrders = pageable.getSort().stream()
-                .map(order -> new PageRequest.SortOrder(
-                        order.getProperty(),
-                        order.getDirection() == Sort.Direction.ASC
-                                ? PageRequest.SortOrder.Direction.ASC
-                                : PageRequest.SortOrder.Direction.DESC
-                ))
+                .map(order -> {
+                    String field = order.getProperty();
+                    if (field == null || !allowedSortFields.contains(field)) {
+                        throw new InvalidPageRequestException(
+                                "Unsupported sort field: " + field);
+                    }
+                    return new PageRequest.SortOrder(
+                            field,
+                            order.getDirection() == Sort.Direction.ASC
+                                    ? PageRequest.SortOrder.Direction.ASC
+                                    : PageRequest.SortOrder.Direction.DESC
+                    );
+                })
                 .toList();
-        return new PageRequest(pageable.getPageNumber(), pageable.getPageSize(), sortOrders);
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sortOrders);
     }
 
     public static <T> PageResult<T> toPageResult(Page<T> page) {

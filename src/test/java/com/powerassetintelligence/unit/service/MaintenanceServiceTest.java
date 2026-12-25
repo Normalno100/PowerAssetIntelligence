@@ -88,10 +88,10 @@ class MaintenanceServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // 1. create — happy path: creates maintenance and transitions asset
+    // 1. create — historical record: creates maintenance, does NOT transition asset
     // ---------------------------------------------------------------------
     @Test
-    void create_shouldCreateMaintenanceAndTransitionAssetToUnderMaintenance() {
+    void create_historicalRecord_shouldCreateMaintenanceWithoutChangingAssetStatus() {
         when(assetRepository.findById(ASSET_ID)).thenReturn(Optional.of(activeAsset));
         when(maintenanceRepository.save(any(MaintenanceRecord.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -106,7 +106,33 @@ class MaintenanceServiceTest {
         assertEquals("John Doe", response.performedBy());
         assertEquals(List.of("bushing-1", "gasket-set"), response.replacedComponents());
 
-        // Asset status should be transitioned to UNDER_MAINTENANCE
+        // Historical repair date must not change the asset status or save the asset
+        verify(assetRepository, never()).save(any());
+        assertEquals(AssetStatus.ACTIVE, activeAsset.getStatus());
+        verify(maintenanceRepository).save(any(MaintenanceRecord.class));
+    }
+
+    // ---------------------------------------------------------------------
+    // 1a. create — today's record transitions asset to UNDER_MAINTENANCE
+    // ---------------------------------------------------------------------
+    @Test
+    void create_todayRecord_shouldTransitionAssetToUnderMaintenance() {
+        MaintenanceCreateCommand todayCommand = new MaintenanceCreateCommand(
+                LocalDate.now(),
+                MaintenanceType.REPAIR,
+                "Replaced bushing",
+                BigDecimal.valueOf(15000.00),
+                "FAULT-001",
+                "John Doe",
+                List.of("bushing-1", "gasket-set")
+        );
+
+        when(assetRepository.findById(ASSET_ID)).thenReturn(Optional.of(activeAsset));
+        when(maintenanceRepository.save(any(MaintenanceRecord.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.create(ASSET_ID, todayCommand);
+
         verify(assetRepository).save(assetCaptor.capture());
         Asset savedAsset = assetCaptor.getValue();
         assertEquals(AssetStatus.UNDER_MAINTENANCE, savedAsset.getStatus());

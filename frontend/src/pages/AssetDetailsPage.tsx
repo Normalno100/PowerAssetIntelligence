@@ -29,7 +29,7 @@ export function AssetDetailsPage() {
     setError(null);
 
     let hasError = false;
-    let errorMessages: string[] = [];
+    const errorMessages: string[] = [];
 
     const p1 = api.getAsset(id, controller.signal).then((a) => setAsset(a)).catch((err: Error) => {
       if (err.name !== 'AbortError') {

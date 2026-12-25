@@ -7,15 +7,15 @@ from typing import Any
 
 import numpy as np
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter
-from slowapi.util import get_remote_address
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Histogram
 
 # ─── Prometheus metrics ───────────────────────────────────────────────
 from prometheus_fastapi_instrumentator import Instrumentator
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 
 from app.model import FailureModel
 from app.schemas import RiskScoreResponse, TelemetryPayload
@@ -67,7 +67,9 @@ _logger.handlers = [_handler]
 # Comma-separated list of allowed origins; empty string → no CORS middleware.
 # Example: http://localhost:5173,https://example.com
 _CORS_ORIGINS = os.getenv("CORS_URL", "").strip()
-origins: list[str] = [o.strip() for o in _CORS_ORIGINS.split(",") if o.strip()] if _CORS_ORIGINS else []
+origins: list[str] = (
+    [o.strip() for o in _CORS_ORIGINS.split(",") if o.strip()] if _CORS_ORIGINS else []
+)
 
 # ─── Rate limiter (in-process, for dev / small deployments) ─────────────
 limiter = Limiter(key_func=get_remote_address, default_limits=[])
@@ -100,7 +102,9 @@ app.state.limiter = limiter
 
 # ─── API Key authentication ───────────────────────────────────────────
 ML_API_KEY = os.getenv("ML_API_KEY", "ml-dev-key-change-me")
-WHITELIST_PATHS = {"/health", "/docs", "/openapi.json", "/redoc"}
+# /metrics is scraped by Prometheus inside the Docker network without an API key.
+# It must never be exposed publicly (nginx must not proxy /metrics).
+WHITELIST_PATHS = {"/health", "/metrics", "/docs", "/openapi.json", "/redoc"}
 
 
 @app.middleware("http")
@@ -166,9 +170,7 @@ async def model_not_found_handler(
 
 
 @app.exception_handler(Exception)
-async def unhandled_exception_handler(
-    request: Request, exc: Exception
-) -> JSONResponse:
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Catch-all: log the full traceback, return 500 with safe message."""
     _logger.error(
         "Unhandled exception",
@@ -209,7 +211,7 @@ def _validate_features(features: list[float]) -> None:
 
 @app.post("/v1/predict", response_model=RiskScoreResponse)
 @limiter.limit("30/minute")
-async def predict(payload: TelemetryPayload) -> Any:
+async def predict(request: Request, payload: TelemetryPayload) -> Any:
     features = [
         payload.temperature_c,
         payload.load_pct,
@@ -286,7 +288,7 @@ async def predict(payload: TelemetryPayload) -> Any:
             status_code=500,
             content={
                 "detail": "Model metadata is incomplete: model_version is missing. "
-                          "Re-train the model or provide MODEL_VERSION env var.",
+                "Re-train the model or provide MODEL_VERSION env var.",
             },
         )
 

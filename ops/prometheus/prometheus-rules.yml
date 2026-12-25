@@ -142,16 +142,18 @@ groups:
       # ---------------------------------------------------------------------------
       # JVM MEMORY HIGH
       # ---------------------------------------------------------------------------
-      # Если используемый heap превышает 85% от MaxRAM (75% от memory limit контейнера),
+      # Если используемый heap превышает 85% от максимального heap (Xmx / MaxRAMPercentage),
       # это может привести к частым GC и деградации производительности.
       #
-      # Метрика: jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}
+      # Метрика: сумма jvm_memory_used_bytes{area="heap"} по всем пулам
+      #          / максимальный jvm_memory_max_bytes{area="heap"} > 0
+      #          (пулы вроде G1 Eden/Survivor отдают max = -1, поэтому фильтруем > 0).
       # ---------------------------------------------------------------------------
       - alert: JvmMemoryHigh
         expr: >
-          sum(jvm_memory_used_bytes{area="heap", id="G1 Survivor Space"}) by (job)
+          sum(jvm_memory_used_bytes{area="heap", job="spring-boot-app"}) by (job)
           /
-          sum(jvm_memory_max_bytes{area="heap", id="G1 Survivor Space"}) by (job)
+          max(jvm_memory_max_bytes{area="heap", job="spring-boot-app"} > 0) by (job)
           > 0.85
         for: 5m
         labels:
@@ -168,13 +170,13 @@ groups:
       # ---------------------------------------------------------------------------
       # Если время, затрачиваемое на GC, превышает 10% от общего времени за 10 минут.
       #
-      # Метрика: jvm_gc_pause_seconds_count и jvm_gc_pause_seconds_sum (Micrometer)
+      # Метрика: jvm_gc_pause_seconds_sum (Micrometer Timer, секунды пауз GC).
+      # rate(sum[10m]) — это уже доля wall-clock времени, проведённого в GC
+      # (секунды GC / секунда реального времени), поэтому делить на count не нужно.
       # ---------------------------------------------------------------------------
       - alert: JvmGcOverhead
         expr: >
-          sum(rate(jvm_gc_pause_seconds_sum[10m]))
-          /
-          sum(rate(jvm_gc_pause_seconds_count[10m]))
+          sum(rate(jvm_gc_pause_seconds_sum{job="spring-boot-app"}[10m])) by (job)
           > 0.10
         for: 5m
         labels:
@@ -182,7 +184,8 @@ groups:
         annotations:
           summary: "Высокая нагрузка GC на {{ $labels.job }}"
           description: >
-            Среднее время пауз GC превышает 10% от интервала оценки.
+            Доля времени, проводимого в паузах GC, составляет
+            {{ $value | humanizePercentage }} (порог: 10%) за последние 10 минут.
             Проверьте heap size, возможные утечки памяти.
           runbook: "https://wiki.internal/runbooks/jvm-gc-overhead"
 

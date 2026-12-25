@@ -25,7 +25,7 @@ public record RiskAssessment(
         String explanation,
         Instant createdAt,
         RiskAssessmentSnapshot snapshot,
-        String scoringSource) {
+        ScoringSource scoringSource) {
 
     public RiskAssessment {
         riskFactors = List.copyOf(riskFactors == null ? List.of() : riskFactors);

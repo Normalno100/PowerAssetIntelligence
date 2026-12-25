@@ -12,6 +12,7 @@ import com.powerassetintelligence.domain.model.RiskAssessmentSnapshot;
 import com.powerassetintelligence.domain.model.RiskFactor;
 import com.powerassetintelligence.domain.model.RiskFactorSeverity;
 import com.powerassetintelligence.domain.model.RiskLevel;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import com.powerassetintelligence.infrastructure.persistence.entity.AssetEntity;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -189,7 +190,7 @@ class PersistenceMapperTest {
                         "Rule-based assessment",
                         CREATED_AT,
                         null,
-                        "RULE_BASED"
+                        ScoringSource.RULES
                 );
 
         com.powerassetintelligence.domain.model.RiskAssessment domain =
@@ -206,7 +207,7 @@ class PersistenceMapperTest {
         assertEquals(List.of("Inspect cooling system"), domain.recommendations());
         assertEquals("v1.2.0", domain.modelVersion());
         assertEquals("Rule-based assessment", domain.explanation());
-        assertEquals("RULE_BASED", domain.scoringSource());
+        assertEquals(ScoringSource.RULES, domain.scoringSource());
     }
 
     // ---------------------------------------------------------------------

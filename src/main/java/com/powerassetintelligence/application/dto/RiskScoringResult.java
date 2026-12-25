@@ -1,6 +1,7 @@
 package com.powerassetintelligence.application.dto;
 
 import com.powerassetintelligence.domain.model.RiskLevel;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -43,10 +44,10 @@ public record RiskScoringResult(
          * Identifies the scoring source: ML model, rule-based engine, or
          * fallback when ML was unavailable.
          */
-        String scoringSource
+        ScoringSource scoringSource
 ) {
     public RiskScoringResult(BigDecimal riskScore, com.powerassetintelligence.domain.model.RiskLevel riskLevel,
             List<com.powerassetintelligence.domain.model.RiskFactor> riskFactors) {
-        this(riskScore, riskLevel, riskFactors, null);
+        this(riskScore, riskLevel, riskFactors, ScoringSource.RULES);
     }
 }

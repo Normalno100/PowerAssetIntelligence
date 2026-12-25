@@ -21,6 +21,7 @@ import com.powerassetintelligence.core.ai.RiskExplanationResult;
 import com.powerassetintelligence.core.ai.RiskExplanationService;
 import com.powerassetintelligence.domain.model.Asset;
 import com.powerassetintelligence.domain.model.RiskAssessment;
+import com.powerassetintelligence.domain.model.ScoringSource;
 import com.powerassetintelligence.application.util.RiskFeaturesExtractor;
 import com.powerassetintelligence.application.exception.ResourceNotFoundException;
 import java.time.Instant;
@@ -76,9 +77,9 @@ public class RiskAnalysisService
 
         // Phase 1: Deterministic scoring (with ML + fallback)
         RiskScoringResult scoringResult = riskEngine.score(features);
-        String scoringSource = scoringResult.scoringSource() != null
+        ScoringSource scoringSource = scoringResult.scoringSource() != null
                 ? scoringResult.scoringSource()
-                : "RULES";
+                : ScoringSource.RULES;
 
         // Phase 2: Explanation generation (strategy can be swapped)
         RiskExplanationResult explanationResult = riskExplanationService.explain(scoringResult, features);

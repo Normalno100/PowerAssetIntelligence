@@ -101,10 +101,12 @@ def train() -> dict | None:
     )
     clf = LogisticRegression(max_iter=1000)
 
-    pipeline = Pipeline([
-        ("preprocessor", preprocessor),
-        ("classifier", clf),
-    ])
+    pipeline = Pipeline(
+        [
+            ("preprocessor", preprocessor),
+            ("classifier", clf),
+        ]
+    )
     pipeline.fit(x_train, y_train)
 
     y_pred = pipeline.predict(x_test)
@@ -158,12 +160,15 @@ def train() -> dict | None:
 
     model_version = os.environ.get("MODEL_VERSION", "dev-unknown")
     git_sha = os.environ.get("GIT_SHA", "unknown")
-    build_date = os.environ.get("BUILD_DATE", datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    build_date = os.environ.get(
+        "BUILD_DATE", datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
 
     with open(MODEL_PATH, "rb") as f:
         model_hash = hashlib.sha256(f.read()).hexdigest()
 
     import importlib.metadata
+
     metadata = {
         "model_version": model_version,
         "git_sha": git_sha,
